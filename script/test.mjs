@@ -3,10 +3,6 @@ import { join, resolve } from 'path'
 import { readdir, readFile, stat } from 'fs/promises'
 import { parseEnv } from 'util'
 
-function reporter(r) {
-  return ['--test-reporter', r, '--test-reporter-destination', 'stdout']
-}
-
 async function findTestFilesIn(paths) {
   const files = []
   for (const path of paths) {
@@ -51,8 +47,7 @@ const args = [
   ...['--import', './app/test/globals.mts'],
   ...switchArgs,
   '--test',
-  ...reporter('spec'),
-  ...(process.env.GITHUB_ACTIONS ? reporter('node-test-github-reporter') : []),
+  '--test-reporter=spec',
   ...files,
 ]
 

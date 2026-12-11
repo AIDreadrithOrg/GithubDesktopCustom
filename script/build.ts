@@ -30,26 +30,18 @@ interface IDesktopPackagerModule {
   readonly packager: (options: object) => Promise<ReadonlyArray<string>>
 }
 
-interface IOSXNotarizeOptions {
-  readonly appleApiKey: string
-  readonly appleApiKeyId: string
-  readonly appleApiIssuer: string
-}
-
 import {
   getBundleID,
   getCompanyName,
   getProductName,
 } from '../app/package-info'
 
-import { isGitHubActions } from './build-platforms'
 import {
   getChannel,
   getDistArchitecture,
   getDistRoot,
   getExecutableName,
   getIconDirectory,
-  isPublishable,
 } from './dist-info'
 
 import {
@@ -69,19 +61,18 @@ import assert from 'assert'
 import { copyCopilotDependency } from './copilot'
 import { getNpmCommand } from './npm'
 
-const isPublishableBuild = isPublishable()
 const isDevelopmentBuild = getChannel() === 'development'
 const shouldSkipPackaging = process.env.DESKTOP_SKIP_PACKAGE === '1'
 
 const projectRoot = path.join(__dirname, '..')
-const entitlementsSuffix = isDevelopmentBuild ? '-dev' : ''
-const entitlementsPath = `${projectRoot}/script/entitlements${entitlementsSuffix}.plist`
+// Every local macOS build must be able to load its ad-hoc-signed native modules.
+const entitlementsPath = `${projectRoot}/script/entitlements-dev.plist`
 const extendInfoPath = `${projectRoot}/script/info.plist`
 const outRoot = path.join(projectRoot, 'out')
 
 console.log(`Building for ${getChannel()}…`)
 
-console.log('Removing old distribution…')
+console.log('Removing old app bundle…')
 rmSync(getDistRoot(), { recursive: true, force: true })
 
 console.log('Copying dependencies…')
@@ -98,16 +89,9 @@ generateLicenseMetadata(outRoot)
 
 moveAnalysisFiles()
 
-if (isGitHubActions() && process.platform === 'darwin' && isPublishableBuild) {
-  console.log('Setting up keychain…')
-  cp.execSync(path.join(__dirname, 'setup-macos-keychain'))
-}
-
 verifyInjectedSassVariables(outRoot)
   .catch(err => {
-    console.error(
-      'Error verifying the Sass variables in the rendered app. This is fatal for a published build.'
-    )
+    console.error('Error verifying Sass variables in the built app.')
 
     if (!isDevelopmentBuild) {
       process.exit(1)
@@ -116,9 +100,7 @@ verifyInjectedSassVariables(outRoot)
   .then(() => {
     console.log('Updating our licenses dump…')
     return updateLicenseDump(projectRoot, outRoot).catch(err => {
-      console.error(
-        'Error updating the license dump. This is fatal for a published build.'
-      )
+      console.error('Error generating third-party license notices.')
       console.error(err)
 
       if (!isDevelopmentBuild) {
@@ -176,21 +158,6 @@ async function packageApp() {
     )
   }
 
-  // get notarization deets, unless we're not going to publish this
-  const osxNotarize = isPublishableBuild ? getNotarizationOptions() : undefined
-
-  if (
-    isPublishableBuild &&
-    isGitHubActions() &&
-    process.platform === 'darwin' &&
-    osxNotarize === undefined
-  ) {
-    // we can't publish a mac build without these
-    throw new Error(
-      'Unable to retrieve appleApiKey, appleApiKeyId, and/or appleApiIssuer to notarize macOS build'
-    )
-  }
-
   const iconPath = getIconDirectory()
   const assetsCarPath = join(iconPath, 'Assets.car')
   assert(
@@ -233,15 +200,11 @@ async function packageApp() {
         hardenedRuntime: true,
         entitlements: entitlementsPath,
       }),
-      type: isPublishableBuild ? 'distribution' : 'development',
-      // For development, we will use '-' as the identifier so that codesign
-      // will sign the app to run locally. We need to disable 'identity-validation'
-      // or otherwise it will replace '-' with one of the regular codesigning
-      // identities in our system.
-      identity: isDevelopmentBuild ? '-' : undefined,
-      identityValidation: !isDevelopmentBuild,
+      type: 'development',
+      // Ad-hoc signing supports local macOS builds without a distribution identity.
+      identity: '-',
+      identityValidation: false,
     },
-    osxNotarize,
     protocols: [
       {
         name: getBundleID(),
@@ -523,16 +486,4 @@ ${licenseText}`
 
   // sweep up the choosealicense directory as the important bits have been bundled in the app
   rmSync(chooseALicense, { recursive: true, force: true })
-}
-
-function getNotarizationOptions(): IOSXNotarizeOptions | undefined {
-  const {
-    APPLE_API_KEY_PATH: appleApiKey,
-    APPLE_API_KEY_ID: appleApiKeyId,
-    APPLE_API_ISSUER: appleApiIssuer,
-  } = process.env
-
-  return appleApiKey && appleApiKeyId && appleApiIssuer
-    ? { appleApiKey, appleApiKeyId, appleApiIssuer }
-    : undefined
 }

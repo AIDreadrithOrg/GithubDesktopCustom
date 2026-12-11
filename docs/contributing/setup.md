@@ -1,98 +1,52 @@
-#  Development Environment Setup
+# Local development setup
 
-## Setup
+Use Node from `.node-version` / `.nvmrc` and npm 11.17.0 or newer. Python 3 and a
+native compiler toolchain are required for native modules.
 
-Refer to the specific instructions for each platform:
+Platform prerequisites:
 
- - [macOS](./setup-macos.md)
- - [Windows](./setup-windows.md)
- - [Linux](./setup-linux.md)
+- [Windows](setup-windows.md)
+- [macOS](setup-macos.md)
+- [Linux](setup-linux.md)
+- [ARM64](building-arm64.md)
 
-Experimental support for building Desktop is also available for these platforms:
+From the existing repository checkout:
 
- - [ARM64](./building-arm64.md)
-
-## Verification
-
-Node.js 22.12.0 or newer and npm 11.17.0 or newer are required. Use the
-recommended Node.js version in `.nvmrc` for development.
-
-Verify you have these commands available in your shell and that the found
-versions look similar to the below output:
-
-```shellsession
-$ node -v
-v24.19.0
-
-$ npm -v
-11.17.0
-
-$ python --version
-Python 3.9.x
+```sh
+npm ci
+npm run build:dev
+npm start
 ```
 
-There are also [additional resources](tooling.md) to configure your favorite
-editor to work nicely with the GitHub Desktop repository.
+The install uses lockfiles and includes app dependencies, Electron, native
+modules, and submodules. Builds create a runnable app bundle under `dist/` and
+intermediate resources under `out/`; both are ignored by Git. No release account,
+signing certificate, or publishing credentials are needed. Local macOS builds
+use ad-hoc signing.
 
-## Building Desktop
+The development server recompiles renderer changes. Reload with Ctrl/Command +
+Alt + R. For main-process changes, rebuild with `npm run build:dev` and restart
+`npm start`.
 
-First, create a fork of `desktop/desktop` and then clone the repository to your local machine. You'll need to be inside the repository in order to build the application locally.
+For an optimized local bundle, use `npm run build:prod` and
+`npm run start:prod`. There is no distribution installer step.
 
-The typical workflow to get up running is as follows:
+## Tests
 
-* Run `npm ci` to get all required dependencies on your machine.
-* Run `npm run build:dev` to create a development build of the app.
-* Run `npm start` to launch the application. Changes will be compiled in the
-  background. The app can then be reloaded to see the changes (<kbd>Ctrl/Command+Alt+R</kbd>).
-
-**Optional Tip**: On macOS and Linux, you can use `screen` to avoid filling your terminal with logging output:
-
-```shellsession
-$ screen -S "desktop" npm start # -S sets the name of the session; you can pick anything
-$ # Your screen clears and shows logs. Press Ctrl+A then D to exit.
-[detached]
-$ screen -R "desktop" # to reopen the session, read the logs, and exit (Ctrl+C)
-[screen is terminating]
+```sh
+npm test -- app/test/unit/repository-test.ts
+npm run test:script
+npm run test:eslint
+npm exec -- tsc --noEmit
 ```
 
-If you've made changes in the `main-process` folder you need to run `npm run
-build:dev` to rebuild the package, and then `npm start` for these changes to be
-reflected in the running app.
+Pass a file or directory to `npm test` to limit the run to the affected behavior.
+Run `npm run test:e2e:setup` explicitly if optional video-enabled Electron smoke
+tests are needed; see [E2E tests](../technical/e2e-smoke-tests.md).
 
-If you are using GitHub Enterprise with your development build of GitHub Desktop, you will need to follow a few extra steps to [authenticate properly](github-enterprise-auth-from-dev-build.md).
+React/axe extension downloads are disabled by default. Set
+`DESKTOP_INSTALL_DEVTOOLS=1` at startup to opt in. Electron's built-in developer
+tools are available through the View menu.
 
-If you're still encountering issues with building, refer to our
-[troubleshooting](troubleshooting.md) guide for more common
-problems.
-
-## Running tests
-
-- `npm test` - Alias for `npm run test:unit`
-- `npm run test:script` - Runs all script tests
-- `npm run test:eslint` - Runs all eslint tests
-- `npm run test:unit` - Runs all unit tests
-  - Add `-- <file>` to only run tests in the specified file
-  - Add `-- <directory>` to search for tests matching our test pattern in the given directory
-  - Add `-- --test-name-pattern=<pattern>` to only match tests whose name matches the pattern
-  - For more information on these and other arguments, see [Node CLI options](https://nodejs.org/api/test.html)
-
-## Debugging
-
-Electron ships with Chrome Dev Tools to assist with debugging, profiling and
-other measurement tools.
-
-1. Run the command `npm start` to launch the app
-2. Under the **View** menu, select **Toggle Developer Tools**
-
-When running the app in development mode,
-[React Dev Tools](https://chrome.google.com/webstore/detail/react-developer-tools/fmkadmapgofadopljbjfkapdkoienihi?hl=en)
-should automatically install itself on first start when in development mode.
-
-## The Next Steps
-
-You're almost there! Here's a couple of things we recommend you read next:
-
- - [Help Wanted](../../.github/CONTRIBUTING.md#help-wanted) - we've marked some
-   tasks in the backlog that are ideal for external contributors
- - [Notes for Contributors](../process/notes-for-contributors.md) - some notes
-   for new contributors getting started
+See [troubleshooting](troubleshooting.md) for build problems and
+[package management](working-with-packages.md) when changing dependencies.

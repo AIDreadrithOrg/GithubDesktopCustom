@@ -809,7 +809,7 @@ app.on(
 function createWindow() {
   const window = new AppWindow()
 
-  if (__DEV__) {
+  if (__DEV__ && process.env.DESKTOP_INSTALL_DEVTOOLS === '1') {
     const {
       default: installExtension,
       REACT_DEVELOPER_TOOLS,
@@ -821,14 +821,15 @@ function createWindow() {
 
     const extensions = [REACT_DEVELOPER_TOOLS, axeDevTools]
 
-    try {
-      installExtension(extensions, {
-        loadExtensionOptions: { allowFileAccess: true },
+    installExtension(extensions, {
+      loadExtensionOptions: { allowFileAccess: true },
+    })
+      .then(() => {
+        console.log('Added Extensions: "React Developer Tools", "axe DevTools"')
       })
-      console.log('Added Extensions: "React Developer Tools", "axe DevTools"')
-    } catch (e) {
-      console.log('An error occurred while loading extensions: ', e)
-    }
+      .catch((error: unknown) => {
+        console.log('An error occurred while loading extensions: ', error)
+      })
   }
 
   window.onClosed(() => {

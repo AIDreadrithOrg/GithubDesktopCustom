@@ -1,17 +1,35 @@
-# Working on GitHub Desktop
+# Working on this personal fork
 
-Follow the repository's [contribution guidance](.github/CONTRIBUTING.md)
-and [development instructions](.github/copilot-instructions.md).
-These instructions supplement those guides; they do not change contribution
-eligibility or merge requirements.
+This repository is for the owner's personal GitHub Desktop customizations.
+Work directly in the existing checkout and preserve unrelated edits. Cloud tasks
+already have isolated workspaces; do not create a worktree unless requested.
 
-## Preparing team-authored pull requests
+There is no community contribution, team review, release, or publishing process.
+Commit when requested. Pushes and publication require an explicit request.
 
-Before preparing or updating a team-authored PR, use the
-[prepare-team-pr skill](.agents/skills/prepare-team-pr/SKILL.md).
-Follow its authorization checks, evidence collection, review assessment,
-and ownership requirements.
+## Development
 
-Read the current [PR template](.github/pull_request_template.md).
-Preserve its sections and generate or update the skill's
-`Team-authored review` section in the PR body, not in the template.
+- Use the Node version in `.node-version` / `.nvmrc` and npm 11.17.0 or newer.
+- Install locked dependencies with `npm ci`; update manifests and locks together
+  only for intentional dependency changes.
+- Build with `npm run build:dev`, then run `npm start`. Rebuild and restart after
+  main-process changes; renderer changes use the development server.
+- See [README.md](README.md) for the short workflow and [docs](docs/README.md) for
+  technical details.
+
+## Making changes
+
+- Keep changes focused. Retain the existing TypeScript, React, and SCSS style.
+- Use strict types, named exports, and immutable state. Route app state changes
+  through the Dispatcher and AppStore; keep per-repository state separate.
+- Import typed IPC helpers from `ipc-main` / `ipc-renderer`, rather than Electron
+  directly. Follow [Git argument conventions](docs/contributing/styleguide.md#git-command-arguments).
+- Format and lint changed files instead of automatically fixing the whole repo.
+- Run tests that exercise the change: `npm test -- <file-or-directory>` for app
+  tests, `npm run test:script` for build scripts, and `npm run test:eslint` for
+  custom lint rules. Add meaningful regression tests for new behavior.
+- Use `npm exec -- tsc --noEmit` for app type checking and
+  `npm run compile:script` for build-script changes. Run a development build when
+  changing bundling, native dependencies, styles, or main-process code.
+- Preserve package checksums, TLS verification, licenses, and third-party notices.
+  Never commit secrets, generated output, or local environment files.

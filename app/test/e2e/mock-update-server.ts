@@ -2,10 +2,8 @@
 
 import http from 'http'
 import type net from 'net'
-import {
-  getWindowsFullNugetPackageName,
-  getWindowsIdentifierName,
-} from '../../../script/dist-info'
+import { getWindowsIdentifierName } from '../../../script/dist-info'
+import { getVersion } from '../../package-info'
 
 /** Fixed port used for the mock update server during e2e tests. */
 export const MOCK_UPDATE_PORT = 51789
@@ -17,7 +15,7 @@ export const MOCK_UPDATE_URL = `http://127.0.0.1:${MOCK_UPDATE_PORT}/update`
  */
 export const MOCK_CONTROL_URL = `http://127.0.0.1:${MOCK_UPDATE_PORT}/_control`
 
-const currentWindowsPackageName = getWindowsFullNugetPackageName()
+const currentWindowsPackageName = `${getWindowsIdentifierName()}-${getVersion()}-full.nupkg`
 const nextWindowsPackageName = `${getWindowsIdentifierName()}-99.0.0-full.nupkg`
 const fakeSha = '0123456789012345678901234567890123456789'
 const fakePackageSize = '999999999'
