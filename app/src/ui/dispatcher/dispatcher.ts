@@ -384,6 +384,16 @@ export class Dispatcher {
     return this.appStore._selectRepository(repository)
   }
 
+  /** Close a tab without removing its repository or discarding changes. */
+  public closeRepositoryTab(repositoryID: number): Promise<void> {
+    return this.appStore._closeRepositoryTab(repositoryID)
+  }
+
+  /** Refresh local changed-file counts for the open repository tabs. */
+  public refreshOpenRepositoryTabs(): Promise<void> {
+    return this.appStore._refreshOpenRepositoryTabs()
+  }
+
   /** Change the selected section in the repository. */
   public changeRepositorySection(
     repository: Repository,

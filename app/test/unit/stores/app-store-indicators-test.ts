@@ -1,5 +1,6 @@
 import assert from 'node:assert'
 import { after, before, describe, it, mock } from 'node:test'
+import type { TestContext } from 'node:test'
 import type { AppStore } from '../../../src/lib/stores/app-store'
 import type { TestStatsDatabase } from '../../helpers/databases/test-stats-database'
 import { CloningRepository } from '../../../src/models/cloning-repository'
@@ -12,8 +13,9 @@ import {
 import { DiffSelection, DiffSelectionType } from '../../../src/models/diff'
 import { createStatus } from '../../helpers/changes-state-helper'
 import { RepositorySectionTab } from '../../../src/lib/app-state'
-import { writeFile } from 'fs/promises'
+import { writeFile, rm } from 'fs/promises'
 import { join } from 'path'
+import { setupEmptyRepository } from '../../helpers/repositories'
 
 describe('AppStore repository indicators', () => {
   let appStore: AppStore
@@ -29,6 +31,8 @@ describe('AppStore repository indicators', () => {
       namedExports: {
         ...(await import('../../../src/ui/main-process-proxy')),
         getAppMenu: () => {},
+        updateMenuState: () => {},
+        updatePreferredAppMenuItemLabels: () => {},
       },
     })
     const { AppStore } = await import('../../../src/lib/stores/app-store')
@@ -257,5 +261,176 @@ describe('AppStore repository indicators', () => {
       appStore['repositoryIndicatorUpdater']['getRepositories'](),
       repositories
     )
+  })
+
+  describe('open repository tabs', () => {
+    const first = new Repository('/repositories/first', 101, null, false)
+    const second = new Repository('/repositories/second', 102, null, false)
+    const third = new Repository('/repositories/third', 103, null, false)
+
+    function setupTabs(t: TestContext, repositories = [first, second, third]) {
+      const previous = {
+        repositories: appStore['repositories'],
+        selectedRepository: appStore['selectedRepository'],
+        openRepositoryIDs: appStore['openRepositoryIDs'],
+        hasInitializedRepositoryTabs: appStore['hasInitializedRepositoryTabs'],
+        refresh: appStore['_selectRepositoryRefreshTasks'],
+      }
+      appStore['repositories'] = repositories
+      appStore['selectedRepository'] = null
+      appStore['openRepositoryIDs'] = []
+      appStore['hasInitializedRepositoryTabs'] = false
+      // Selection behavior is exercised without unrelated API/background tasks.
+      appStore['_selectRepositoryRefreshTasks'] = async repository => repository
+      t.after(() => {
+        appStore['repositories'] = previous.repositories
+        appStore['selectedRepository'] = previous.selectedRepository
+        appStore['openRepositoryIDs'] = previous.openRepositoryIDs
+        appStore['hasInitializedRepositoryTabs'] =
+          previous.hasInitializedRepositoryTabs
+        appStore['_selectRepositoryRefreshTasks'] = previous.refresh
+      })
+    }
+
+    it('opens repositories in order and focuses existing tabs without duplication', async t => {
+      setupTabs(t)
+      await appStore._selectRepository(first)
+      await appStore._selectRepository(second)
+      await appStore._selectRepository(first)
+      assert.deepStrictEqual(appStore.getState().openRepositories, [
+        first,
+        second,
+      ])
+      assert.strictEqual(appStore.getState().selectedState?.repository, first)
+    })
+
+    it('closes inactive tabs without changing the selection or repository library', async t => {
+      setupTabs(t)
+      await appStore._selectRepository(first)
+      await appStore._selectRepository(second)
+      await appStore._closeRepositoryTab(first.id)
+      assert.deepStrictEqual(appStore.getState().openRepositories, [second])
+      assert.strictEqual(appStore.getState().selectedState?.repository, second)
+      assert.deepStrictEqual(appStore.getState().repositories, [
+        first,
+        second,
+        third,
+      ])
+    })
+
+    it('selects the next tab, then the previous tab, when closing the active tab', async t => {
+      setupTabs(t)
+      for (const repository of [first, second, third]) {
+        await appStore._selectRepository(repository)
+      }
+      await appStore._selectRepository(second)
+      await appStore._closeRepositoryTab(second.id)
+      assert.strictEqual(appStore.getState().selectedState?.repository, third)
+      await appStore._closeRepositoryTab(third.id)
+      assert.strictEqual(appStore.getState().selectedState?.repository, first)
+    })
+
+    it('keeps all tabs closed when the repository library later updates', async t => {
+      setupTabs(t)
+      await appStore._selectRepository(first)
+      await appStore._closeRepositoryTab(first.id)
+      appStore['updateRepositorySelectionAfterRepositoriesChanged']()
+      assert.deepStrictEqual(appStore.getState().openRepositories, [])
+      assert.strictEqual(appStore.getState().selectedState, null)
+      await appStore._selectRepository(first)
+      assert.deepStrictEqual(appStore.getState().openRepositories, [first])
+    })
+
+    it('prunes removed repositories and shows current aliases for existing tabs', async t => {
+      setupTabs(t)
+      await appStore._selectRepository(first)
+      await appStore._selectRepository(second)
+      const renamed = new Repository(
+        first.path,
+        first.id,
+        null,
+        false,
+        'Renamed'
+      )
+      appStore['repositories'] = [renamed, third]
+      appStore['updateRepositorySelectionAfterRepositoriesChanged']()
+      assert.deepStrictEqual(appStore.getState().openRepositories, [renamed])
+      assert.strictEqual(appStore.getState().selectedState?.repository, renamed)
+    })
+
+    it('preserves cached working changes when switching, closing, and reopening tabs', async t => {
+      setupTabs(t)
+      const cache = appStore['repositoryStateCache']
+      const change = new WorkingDirectoryFileChange(
+        'uncommitted.txt',
+        { kind: AppFileStatusKind.New },
+        DiffSelection.fromInitialSelection(DiffSelectionType.All)
+      )
+      cache.updateChangesState(first, () => ({
+        workingDirectory: WorkingDirectoryStatus.fromFiles([change]),
+      }))
+      await appStore._selectRepository(first)
+      await appStore._selectRepository(second)
+      await appStore._closeRepositoryTab(first.id)
+      await appStore._selectRepository(first)
+      assert.deepStrictEqual(
+        cache.get(first).changesState.workingDirectory.files,
+        [change]
+      )
+      assert.deepStrictEqual(
+        cache.get(second).changesState.workingDirectory.files,
+        []
+      )
+    })
+
+    it('refreshes inactive open tabs from real Git status, including untracked files', async t => {
+      const active = new Repository(
+        (await setupEmptyRepository(t)).path,
+        201,
+        null,
+        false
+      )
+      const inactive = new Repository(
+        (await setupEmptyRepository(t)).path,
+        202,
+        null,
+        false
+      )
+      setupTabs(t, [active, inactive])
+      await appStore._selectRepository(inactive)
+      await appStore._selectRepository(active)
+      appStore['localRepositoryStateLookup'].set(active.id, {
+        changedFilesCount: 99,
+        aheadBehind: null,
+      })
+      const file = join(inactive.path, 'untracked.txt')
+      await writeFile(file, 'uncommitted work')
+      await appStore._refreshOpenRepositoryTabs()
+      assert.strictEqual(
+        appStore.getState().localRepositoryStateLookup.get(inactive.id)
+          ?.changedFilesCount,
+        1
+      )
+      assert.strictEqual(
+        appStore.getState().localRepositoryStateLookup.get(active.id)
+          ?.changedFilesCount,
+        99
+      )
+      await rm(file)
+      await appStore._refreshOpenRepositoryTabs()
+      assert.strictEqual(
+        appStore.getState().localRepositoryStateLookup.get(inactive.id)
+          ?.changedFilesCount,
+        0
+      )
+      await appStore._closeRepositoryTab(inactive.id)
+      await writeFile(file, 'closed tab')
+      await appStore._refreshOpenRepositoryTabs()
+      assert.strictEqual(
+        appStore.getState().localRepositoryStateLookup.get(inactive.id)
+          ?.changedFilesCount,
+        0
+      )
+    })
   })
 })

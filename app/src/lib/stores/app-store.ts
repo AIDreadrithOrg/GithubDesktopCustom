@@ -660,6 +660,10 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
   private selectedRepository: Repository | CloningRepository | null = null
 
+  private openRepositoryIDs: ReadonlyArray<number> = []
+  private hasInitializedRepositoryTabs = false
+  private refreshingRepositoryTabs = false
+
   /** The background fetcher for the currently selected repository. */
   private currentBackgroundFetcher: BackgroundFetcher | null = null
 
@@ -1422,6 +1426,10 @@ export class AppStore extends TypedBaseStore<IAppState> {
       accounts: this.accounts,
       commitIdentitySettings: this.accountsStore.getCommitIdentitySettings(),
       repositories,
+      openRepositories: this.openRepositoryIDs.flatMap(id => {
+        const repository = repositories.find(r => r.id === id)
+        return repository === undefined ? [] : [repository]
+      }),
       recentRepositories: this.recentRepositories,
       localRepositoryStateLookup: this.localRepositoryStateLookup,
       windowState: this.windowState,
@@ -2355,6 +2363,14 @@ export class AppStore extends TypedBaseStore<IAppState> {
   public async _selectRepository(
     repository: Repository | CloningRepository | null
   ): Promise<Repository | null> {
+    this.hasInitializedRepositoryTabs = true
+    if (
+      repository !== null &&
+      !this.openRepositoryIDs.includes(repository.id)
+    ) {
+      this.openRepositoryIDs = [...this.openRepositoryIDs, repository.id]
+    }
+
     const previouslySelectedRepository = this.selectedRepository
     if (
       !(previouslySelectedRepository instanceof Repository) ||
@@ -2424,6 +2440,79 @@ export class AppStore extends TypedBaseStore<IAppState> {
       refreshedRepository,
       previouslySelectedRepository
     )
+  }
+
+  /** This shouldn't be called directly. See `Dispatcher`. */
+  public async _closeRepositoryTab(repositoryID: number): Promise<void> {
+    const index = this.openRepositoryIDs.indexOf(repositoryID)
+    if (index === -1) {
+      return
+    }
+
+    this.openRepositoryIDs = this.openRepositoryIDs.filter(
+      id => id !== repositoryID
+    )
+    if (this.selectedRepository?.id === repositoryID) {
+      const nextID =
+        this.openRepositoryIDs[
+          Math.min(index, this.openRepositoryIDs.length - 1)
+        ]
+      const nextRepository = this.getState().openRepositories.find(
+        r => r.id === nextID
+      )
+      await this._selectRepository(nextRepository ?? null)
+    } else {
+      this.emitUpdate()
+    }
+  }
+
+  /** This shouldn't be called directly. See `Dispatcher`. */
+  public async _refreshOpenRepositoryTabs(): Promise<void> {
+    if (this.refreshingRepositoryTabs) {
+      return
+    }
+
+    this.refreshingRepositoryTabs = true
+    try {
+      // Only read local status for inactive tabs. The active repository already
+      // has a full refresh loop; tab indicators must never fetch or change files.
+      for (const repository of this.repositories) {
+        if (
+          !this.openRepositoryIDs.includes(repository.id) ||
+          repository.id === this.selectedRepository?.id ||
+          repository.missing ||
+          isRepositoryGitPaused(repository.path)
+        ) {
+          continue
+        }
+
+        try {
+          const status = await withRepositoryGitOperation(
+            repository.path,
+            'read',
+            () => getStatus(repository)
+          )
+          // A tab may close, become active, or move to a worktree during the read.
+          if (
+            this.openRepositoryIDs.includes(repository.id) &&
+            this.selectedRepository?.id !== repository.id &&
+            this.repositories.some(
+              r => r.id === repository.id && r.path === repository.path
+            )
+          ) {
+            this.updateSidebarIndicator(repository, status)
+          }
+        } catch (error) {
+          log.warn(
+            `Unable to refresh repository tab for '${repository.name}'`,
+            error
+          )
+        }
+      }
+      this.emitUpdate()
+    } finally {
+      this.refreshingRepositoryTabs = false
+    }
   }
 
   // update the stored list of recently opened repositories
@@ -3213,12 +3302,20 @@ export class AppStore extends TypedBaseStore<IAppState> {
   }
 
   private updateRepositorySelectionAfterRepositoriesChanged() {
+    const repositories = [
+      ...this.repositories,
+      ...this.cloningRepositoriesStore.repositories,
+    ]
+    const availableIDs = new Set(repositories.map(r => r.id))
+    this.openRepositoryIDs = this.openRepositoryIDs.filter(id =>
+      availableIDs.has(id)
+    )
     const selectedRepository = this.selectedRepository
     let newSelectedRepository: Repository | CloningRepository | null =
       this.selectedRepository
     if (selectedRepository) {
       const r =
-        this.repositories.find(
+        repositories.find(
           r =>
             r.constructor === selectedRepository.constructor &&
             r.id === selectedRepository.id
@@ -3227,7 +3324,16 @@ export class AppStore extends TypedBaseStore<IAppState> {
       newSelectedRepository = r
     }
 
-    if (newSelectedRepository === null && this.repositories.length > 0) {
+    if (newSelectedRepository === null && this.openRepositoryIDs.length > 0) {
+      newSelectedRepository =
+        repositories.find(r => r.id === this.openRepositoryIDs[0]) ?? null
+    }
+
+    if (
+      newSelectedRepository === null &&
+      this.repositories.length > 0 &&
+      !this.hasInitializedRepositoryTabs
+    ) {
       const lastSelectedID = getNumber(LastSelectedRepositoryIDKey, 0)
       if (lastSelectedID > 0) {
         newSelectedRepository =

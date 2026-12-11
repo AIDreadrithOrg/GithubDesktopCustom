@@ -101,6 +101,9 @@ export interface IAppState {
    */
   readonly repositories: ReadonlyArray<Repository | CloningRepository>
 
+  /** Repositories open in tabs, in tab order. */
+  readonly openRepositories: ReadonlyArray<Repository | CloningRepository>
+
   /**
    * List of IDs of the most recently opened repositories (most recent first)
    */

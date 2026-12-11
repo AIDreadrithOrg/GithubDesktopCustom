@@ -11,6 +11,7 @@ import {
   CommitOptions,
 } from '../lib/app-state'
 import { Dispatcher } from './dispatcher'
+import { RepositoryTabs } from './repository-tabs'
 import { AppStore, GitHubUserStore, IssuesStore } from '../lib/stores'
 import { assertNever } from '../lib/fatal-error'
 import { shell } from '../lib/app-shell'
@@ -3415,8 +3416,27 @@ export class App extends React.Component<IAppProps, IAppState> {
         className={this.getDesktopAppContentsClassNames()}
       >
         {this.renderToolbar()}
+        <RepositoryTabs
+          repositories={this.state.openRepositories}
+          selectedRepositoryID={this.state.selectedState?.repository.id}
+          localRepositoryStateLookup={this.state.localRepositoryStateLookup}
+          appIsFocused={this.state.appIsFocused}
+          onSelect={this.onSelectionChanged}
+          onClose={this.onRepositoryTabClosed}
+          onRefresh={this.onRefreshRepositoryTabs}
+        />
         {this.renderBanner()}
-        {this.renderRepository()}
+        <div
+          id="repository-tab-panel"
+          role={this.state.openRepositories.length > 0 ? 'tabpanel' : undefined}
+          aria-labelledby={
+            this.state.selectedState === null
+              ? undefined
+              : `repository-tab-${this.state.selectedState.repository.id}`
+          }
+        >
+          {this.renderRepository()}
+        </div>
         {this.renderPopups()}
         {this.renderDragElement()}
       </div>
@@ -4196,6 +4216,13 @@ export class App extends React.Component<IAppProps, IAppState> {
     this.props.dispatcher.closeFoldout(FoldoutType.Repository)
   }
 
+  private onRepositoryTabClosed = (repositoryID: number) => {
+    this.props.dispatcher.closeRepositoryTab(repositoryID)
+  }
+
+  private onRefreshRepositoryTabs = () =>
+    this.props.dispatcher.refreshOpenRepositoryTabs()
+
   private onViewCommitOnGitHub = async (SHA: string, filePath?: string) => {
     const repository = this.getRepository()
 
@@ -4380,5 +4407,9 @@ export class App extends React.Component<IAppProps, IAppState> {
 }
 
 function NoRepositorySelected() {
-  return <div className="panel blankslate">No repository selected</div>
+  return (
+    <div className="panel blankslate">
+      Select a repository above to open a tab.
+    </div>
+  )
 }
