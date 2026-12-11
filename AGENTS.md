@@ -4,8 +4,14 @@ This repository is for the owner's personal GitHub Desktop customizations.
 Work directly in the existing checkout and preserve unrelated edits. Cloud tasks
 already have isolated workspaces; do not create a worktree unless requested.
 
-There is no community contribution, team review, release, or publishing process.
-Commit when requested. Pushes and publication require an explicit request.
+There is no community contribution or team review process. One personal Windows
+workflow builds optimized production ZIPs and publishes GitHub Releases on pushes
+to `development` or manual runs. Commit when requested. Pushes and workflow
+dispatches require an explicit request.
+
+Production builds intentionally retain the original app identity and profile.
+Upstream update checks must remain metadata-only; never restore automatic
+downloads, installation IPC, or update/restart buttons.
 
 ## Development
 

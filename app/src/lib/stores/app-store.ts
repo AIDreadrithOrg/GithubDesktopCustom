@@ -161,7 +161,6 @@ import {
   updatePreferredAppMenuItemLabels,
   updateAccounts,
   setWindowZoomFactor,
-  onShowInstallingUpdate,
   sendWillQuitEvenIfUpdatingSync,
   quitApp,
   sendCancelQuittingSync,
@@ -988,8 +987,6 @@ export class AppStore extends TypedBaseStore<IAppState> {
     this.notificationsStore.onPullRequestCommentNotification(
       this.onPullRequestCommentNotification
     )
-
-    onShowInstallingUpdate(this.onShowInstallingUpdate)
   }
 
   private initializeWindowState = async () => {
@@ -1035,12 +1032,6 @@ export class AppStore extends TypedBaseStore<IAppState> {
     }
 
     return zoomFactor
-  }
-
-  private onShowInstallingUpdate = () => {
-    this._showPopup({
-      type: PopupType.InstallingUpdate,
-    })
   }
 
   /** Figure out what step of the tutorial the user needs to do next */

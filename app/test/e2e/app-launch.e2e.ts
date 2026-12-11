@@ -13,7 +13,6 @@ import {
   controlMockServer,
   getMockRequests,
   dismissMoveToApplicationsDialog,
-  terminateWindowsUpdaterProcesses,
 } from './e2e-fixtures'
 import {
   smokeRepoFileContents,
@@ -85,7 +84,7 @@ const shouldAutoCheckForUpdatesOnLaunch =
 
 async function clickCheckForUpdatesIfAvailable(target: Page | Locator) {
   const checkBtn = target.locator(
-    'button.button-component:has-text("Check for Updates")'
+    'button.button-component:has-text("Check for upstream updates")'
   )
 
   if (
@@ -249,228 +248,77 @@ test.describe('GitHub Desktop - App Launch', () => {
   })
 })
 
-// ── Auto-update tests ───────────────────────────────────────────────
-
-test.describe('Auto-update', () => {
+// ── Notification-only upstream checks ───────────────────────────────
+test.describe('Upstream release notifications', () => {
   test.skip(
-    process.platform === 'win32' && !process.env.DESKTOP_E2E_APP_PATH,
-    'Windows auto-update requires an installed Squirrel app, not a packaged app directory.'
+    process.platform === 'linux',
+    'The app schedules upstream checks on Windows/macOS.'
   )
 
-  test.describe('startup update check', () => {
-    test('sends an update check to the mock server on launch', async ({
-      mockServer,
-    }) => {
-      test.skip(
-        !shouldAutoCheckForUpdatesOnLaunch,
-        `Startup update checks are disabled for the ${releaseChannel} channel.`
+  test('reads changelog metadata at startup without contacting a native update feed', async ({
+    mockServer,
+  }) => {
+    test.skip(
+      !shouldAutoCheckForUpdatesOnLaunch,
+      `Startup checks disabled for ${releaseChannel}.`
+    )
+    await expect
+      .poll(
+        async () =>
+          (
+            await getMockRequests()
+          ).some(r => r.url.startsWith('/changelog.json')),
+        { timeout: 30000 }
       )
-
-      await expect
-        .poll(
-          async () => {
-            const reqs = await getMockRequests()
-            return reqs.some(r => isMockUpdateRequest(r.url))
-          },
-          { timeout: 30000, intervals: [1000] }
-        )
-        .toBe(true)
-    })
-
-    test('does not show update banner when no update is available', async ({
-      mainWindow: page,
-    }) => {
-      const banner = page.locator('#update-available')
-      await expect(banner).not.toBeVisible()
-    })
+      .toBe(true)
+    expect(
+      (await getMockRequests()).some(r => isMockUpdateRequest(r.url))
+    ).toBe(false)
   })
 
-  test.describe('About dialog', () => {
-    test('shows the current version', async ({ mainWindow: page }) => {
-      await page.evaluate(() => {
-        require('electron').ipcRenderer.emit('menu-event', {}, 'show-about')
-      })
-
-      const aboutDialog = page.locator('#about')
-      await aboutDialog.waitFor({ state: 'visible', timeout: 5000 })
-
-      const versionText = await aboutDialog
-        .locator('.selectable-text')
-        .textContent()
-      expect(versionText).toMatch(/Version \d+\.\d+\.\d+/)
+  test('shows a completed no-update check in About', async ({
+    mainWindow: page,
+  }) => {
+    await page.evaluate(() => {
+      require('electron').ipcRenderer.emit('menu-event', {}, 'show-about')
     })
-
-    test('shows up-to-date status after no-update check', async ({
-      mainWindow: page,
-    }) => {
-      if (!shouldAutoCheckForUpdatesOnLaunch) {
-        await clickCheckForUpdatesIfAvailable(page)
-      }
-
-      const updateStatus = page.locator('#about .update-status')
-      await updateStatus.waitFor({ state: 'visible', timeout: 10000 })
-      await expect
-        .poll(
-          async () => {
-            return ((await updateStatus.textContent()) ?? '').toLowerCase()
-          },
-          { timeout: 15000, intervals: [1000] }
-        )
-        .toContain('you have the latest version')
-    })
-
-    test('closes the About dialog', async ({ mainWindow: page }) => {
-      await page.locator('#about button[type="submit"]').click()
-      await page.locator('#about').waitFor({ state: 'hidden', timeout: 5000 })
-    })
+    const about = page.locator('#about')
+    await about.waitFor({ state: 'visible' })
+    await clickCheckForUpdatesIfAvailable(about)
+    await expect(about.locator('.update-status')).toContainText(
+      'No newer upstream version'
+    )
+    await expect(
+      about.getByRole('button', { name: /install|restart|download/i })
+    ).toHaveCount(0)
+    await about.locator('button[type="submit"]').click()
   })
 
-  test.describe('update available', () => {
-    test('switches mock server to return an update', async ({}) => {
-      await controlMockServer('reset-requests')
-      await controlMockServer('set-behavior/update-available')
-      const behavior = await controlMockServer('behavior')
-      expect(behavior).toBe('update-available')
+  test('notifies about a newer upstream release without downloading or installing it', async ({
+    mainWindow: page,
+  }) => {
+    await controlMockServer('reset-requests')
+    await controlMockServer('set-behavior/update-available')
+    await page.evaluate(() => {
+      require('electron').ipcRenderer.emit('menu-event', {}, 'show-about')
     })
-
-    test('triggers an update check and the app processes it', async ({
-      mainWindow: page,
-    }) => {
-      await page.evaluate(() => {
-        require('electron').ipcRenderer.emit('menu-event', {}, 'show-about')
-      })
-
-      const aboutDialog = page.locator('#about')
-      await aboutDialog.waitFor({ state: 'visible', timeout: 5000 })
-
-      await clickCheckForUpdatesIfAvailable(aboutDialog)
-
-      // Wait for status change
-      const updateStatus = aboutDialog.locator('.update-status')
-      await expect
-        .poll(
-          async () => {
-            if (!(await updateStatus.isVisible().catch(() => false))) {
-              return ''
-            }
-            return ((await updateStatus.textContent()) ?? '').toLowerCase()
-          },
-          { timeout: 15000, intervals: [1000] }
-        )
-        .toMatch(/checking|downloading|ready to be installed/)
-
-      // Close dialog
-      await page.locator('#about button[type="submit"]').click()
-      await aboutDialog
-        .waitFor({ state: 'hidden', timeout: 5000 })
-        .catch(() => {})
-    })
-
-    test('sent update check requests to the mock server', async ({}) => {
-      await expect
-        .poll(
-          async () => {
-            const reqs = await getMockRequests()
-            return reqs.filter(
-              r => r.method === 'GET' && isMockUpdateRequest(r.url)
-            ).length
-          },
-          { timeout: 15000, intervals: [1000] }
-        )
-        .toBeGreaterThanOrEqual(1)
-    })
-
-    test('shows installing-update warning when quitting during download', async ({
-      mainWindow: page,
-    }) => {
-      await page.evaluate(() => {
-        require('electron').ipcRenderer.emit('menu-event', {}, 'show-about')
-      })
-
-      const aboutDialog = page.locator('#about')
-      await aboutDialog.waitFor({ state: 'visible', timeout: 5000 })
-
-      await clickCheckForUpdatesIfAvailable(aboutDialog)
-
-      const updateStatus = aboutDialog.locator('.update-status')
-      await expect
-        .poll(
-          async () => {
-            if (!(await updateStatus.isVisible().catch(() => false))) {
-              return ''
-            }
-
-            return ((await updateStatus.textContent()) ?? '').toLowerCase()
-          },
-          { timeout: 15000, intervals: [1000] }
-        )
-        .toContain('downloading update')
-
-      await page.locator('#about button[type="submit"]').click()
-      await aboutDialog
-        .waitFor({ state: 'hidden', timeout: 5000 })
-        .catch(() => {})
-
-      await page.evaluate(() => {
-        require('electron').ipcRenderer.send('quit-app')
-      })
-
-      const dialog = page.locator('#installing-update')
-      await dialog.waitFor({ state: 'visible', timeout: 5000 })
-
-      await expect(dialog.locator('.updating-message')).toContainText(
-        'Do not close GitHub Desktop while the update is in progress'
-      )
-
-      // Reset mock and trigger quit again to test Quit Anyway
-      await controlMockServer('set-behavior/no-update')
-      await controlMockServer('reset-requests')
-
-      await page.evaluate(() => {
-        require('electron').ipcRenderer.send('quit-app')
-      })
-
-      const quitBtn = dialog.locator(
-        '.button-group.destructive button[type="button"]'
-      )
-      await quitBtn.waitFor({ state: 'visible', timeout: 5000 })
-
-      // Save the trace now — the next click will kill the app and make
-      // the browser context unavailable for the fixture teardown.
-      const tracePath = require('path').join(
-        __dirname,
-        '..',
-        '..',
-        '..',
-        'playwright-videos',
-        `trace-${Date.now()}.zip`
-      )
-      await page
-        .context()
-        .tracing.stop({ path: tracePath })
-        .catch(() => {})
-
-      // Get PID before quitting so we can verify the process exits
-      const rendererPid: number = await page.evaluate(() => process.pid)
-
-      await quitBtn.click()
-
-      // Poll the OS to confirm the renderer process exited
-      await expect
-        .poll(
-          () => {
-            try {
-              process.kill(rendererPid, 0)
-              return false
-            } catch {
-              return true
-            }
-          },
-          { timeout: 10000, intervals: [200] }
-        )
-        .toBe(true)
-
-      terminateWindowsUpdaterProcesses()
-    })
+    const about = page.locator('#about')
+    await about.waitFor({ state: 'visible' })
+    await clickCheckForUpdatesIfAvailable(about)
+    await expect(about.locator('.update-status')).toContainText(
+      'rebuild this custom app'
+    )
+    await expect(
+      about.getByRole('button', { name: /install|restart|download/i })
+    ).toHaveCount(0)
+    await about.locator('button[type="submit"]').click()
+    await expect(page.locator('#update-available')).toContainText('99.0.0')
+    await expect(page.locator('#update-available')).toContainText(
+      'Merge upstream and rebuild'
+    )
+    expect(
+      (await getMockRequests()).some(r => isMockUpdateRequest(r.url))
+    ).toBe(false)
+    await expect(page.locator('#installing-update')).toHaveCount(0)
   })
 })

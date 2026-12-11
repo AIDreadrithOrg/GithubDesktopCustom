@@ -64,7 +64,6 @@ export class AboutTestDialog extends React.Component<
         onShowAcknowledgements={this.props.onShowAcknowledgements}
         onShowTermsAndConditions={this.props.onShowTermsAndConditions}
         updateState={this.state.updateState}
-        onQuitAndInstall={this.props.onDismissed}
         allowDevelopment={true}
       />
     )

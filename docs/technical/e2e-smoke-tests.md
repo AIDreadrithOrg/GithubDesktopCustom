@@ -2,7 +2,9 @@
 
 The Playwright smoke suite launches the real app with a disposable user profile
 and Git repository. It covers startup, opening a repository, viewing changes,
-committing, switching branches, and updater states against a local mock server.
+committing, switching branches, and upstream release notices against a local mock
+server. Update scenarios assert that changelog metadata is requested, no package
+feed is contacted, and no install/restart controls appear.
 It is optional for routine work; focused unit/UI tests are faster.
 
 Install video-test support explicitly before using the suite:
@@ -27,7 +29,7 @@ Main files:
 - `app/test/e2e/app-launch.e2e.ts`: smoke scenarios.
 - `app/test/e2e/e2e-fixtures.ts`: profile, app launch, tracing, and video fixtures.
 - `app/test/e2e/test-helpers.ts`: disposable repository helpers.
-- `app/test/e2e/mock-update-server.ts`: local updater responses.
+- `app/test/e2e/mock-update-server.ts`: local changelog responses and package-feed traps.
 
 The Cloud desktop must be available for visible Electron tests. Reuse its
 current display authentication and session bus, and retain Chromium sandboxing.

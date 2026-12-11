@@ -100,7 +100,6 @@ export enum PopupType {
   UnreachableCommits = 'UnreachableCommits',
   StartPullRequest = 'StartPullRequest',
   Error = 'Error',
-  InstallingUpdate = 'InstallingUpdate',
   TestNotifications = 'TestNotifications',
   PullRequestComment = 'PullRequestComment',
   UnknownAuthors = 'UnknownAuthors',
@@ -465,9 +464,6 @@ export type PopupDetail =
       error: Error
       /** Include retained causes when explicitly inspecting assisted-run details. */
       showCauses?: boolean
-    }
-  | {
-      type: PopupType.InstallingUpdate
     }
   | {
       type: PopupType.TestNotifications

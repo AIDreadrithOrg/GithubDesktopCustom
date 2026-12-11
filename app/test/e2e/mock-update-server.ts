@@ -51,23 +51,9 @@ export interface IMockUpdateServer {
 }
 
 /**
- * Create a mock update server that mimics the responses from
- * central.github.com for Squirrel (macOS) and Squirrel.Windows.
- *
- * By default, it responds with "no update available" (HTTP 204).
- *
- * In `update-available` mode, the JSON (macOS) or RELEASES (Windows)
- * feed tells Squirrel that an update exists. When Squirrel then requests
- * the update payload (zip or `.nupkg`), the mock server responds with
- * HTTP 200 and intentionally keeps the download response open without
- * completing. This is enough to verify that the app correctly processes
- * the update feed and transitions into (and remains in) the expected
- * "update available" / "downloading" states during tests.
- *
- * Full binary verification is not possible in dev builds because
- * Squirrel.Mac requires the update zip to satisfy the running app's code
- * signing designated requirements — something only production-signed
- * builds can provide.
+ * Serve upstream changelog metadata for notification tests. Native update
+ * endpoints remain as traps: tests fail if the app requests a package feed
+ * or starts downloading a payload.
  */
 export function createMockUpdateServer(): Promise<IMockUpdateServer> {
   return new Promise((resolve, reject) => {
@@ -120,9 +106,18 @@ export function createMockUpdateServer(): Promise<IMockUpdateServer> {
         return
       }
 
+      requests.push({ method: req.method ?? 'GET', url })
+
       // ── Changelog endpoint ────────────────────────────────────────
       if (url === '/changelog.json' || url.startsWith('/changelog.json?')) {
-        const body = '[]'
+        const body = JSON.stringify([
+          {
+            name: 'Upstream release',
+            version: behavior === 'update-available' ? '99.0.0' : getVersion(),
+            notes: ['[Fixed] Upstream notification test'],
+            pub_date: new Date().toISOString(),
+          },
+        ])
         res.writeHead(200, {
           'content-type': 'application/json; charset=utf-8',
           'content-length': Buffer.byteLength(body),
@@ -131,8 +126,7 @@ export function createMockUpdateServer(): Promise<IMockUpdateServer> {
         return
       }
 
-      // ── Update plane ──────────────────────────────────────────────
-      requests.push({ method: req.method ?? 'GET', url })
+      // ── Native feed traps: notification-only builds must never request these. ──
 
       // Serve fake download URLs by hanging forever — send headers but never
       // finish the body. This keeps the updater in "downloading" state

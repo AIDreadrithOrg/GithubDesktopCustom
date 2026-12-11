@@ -53,7 +53,6 @@ interface IAboutProps {
 
   /** A function to call when the user wants to see Terms and Conditions. */
   readonly onShowTermsAndConditions: () => void
-  readonly onQuitAndInstall: () => void
 
   readonly updateState: IUpdateState
 
@@ -100,45 +99,19 @@ export class About extends React.Component<IAboutProps> {
       return null
     }
 
-    const updateStatus = this.props.updateState.status
-
-    switch (updateStatus) {
-      case UpdateStatus.UpdateReady:
-        return (
-          <Row>
-            <Button onClick={this.props.onQuitAndInstall}>
-              Quit and Install Update
-            </Button>
-          </Row>
-        )
-      case UpdateStatus.UpdateNotAvailable:
-      case UpdateStatus.CheckingForUpdates:
-      case UpdateStatus.UpdateAvailable:
-      case UpdateStatus.UpdateNotChecked:
-        const disabled =
-          ![
-            UpdateStatus.UpdateNotChecked,
-            UpdateStatus.UpdateNotAvailable,
-          ].includes(updateStatus) || isOSNoLongerSupportedByElectron()
-
-        const buttonTitle = 'Check for Updates'
-
-        return (
-          <Row>
-            <Button
-              disabled={disabled}
-              onClick={this.props.onCheckForNonStaggeredUpdates}
-            >
-              {buttonTitle}
-            </Button>
-          </Row>
-        )
-      default:
-        return assertNever(
-          updateStatus,
-          `Unknown update status ${updateStatus}`
-        )
-    }
+    return (
+      <Row>
+        <Button
+          disabled={
+            this.props.updateState.status === UpdateStatus.CheckingForUpdates ||
+            isOSNoLongerSupportedByElectron()
+          }
+          onClick={this.props.onCheckForNonStaggeredUpdates}
+        >
+          Check for upstream updates
+        </Button>
+      </Row>
+    )
   }
 
   private renderUpdateDetails() {
@@ -161,7 +134,10 @@ export class About extends React.Component<IAboutProps> {
       case UpdateStatus.CheckingForUpdates:
         return <UpdateInfo message="Checking for updates…" loading={true} />
       case UpdateStatus.UpdateAvailable:
-        return <UpdateInfo message="Downloading update…" loading={true} />
+      case UpdateStatus.UpdateReady:
+        return (
+          <UpdateInfo message="A newer upstream version is available. Merge upstream and rebuild this custom app to update." />
+        )
       case UpdateStatus.UpdateNotAvailable:
         if (!lastSuccessfulCheck) {
           return null
@@ -169,7 +145,7 @@ export class About extends React.Component<IAboutProps> {
 
         const richMessage = (
           <p>
-            You have the latest version (last checked{' '}
+            No newer upstream version (last checked{' '}
             <RelativeTime date={lastSuccessfulCheck} />)
           </p>
         )
@@ -178,13 +154,9 @@ export class About extends React.Component<IAboutProps> {
 
         return (
           <UpdateInfo
-            message={`You have the latest version (last checked ${absoluteDate})`}
+            message={`No newer upstream version (last checked ${absoluteDate})`}
             richMessage={richMessage}
           />
-        )
-      case UpdateStatus.UpdateReady:
-        return (
-          <UpdateInfo message="An update has been downloaded and is ready to be installed." />
         )
       case UpdateStatus.UpdateNotChecked:
         return null
@@ -219,30 +191,12 @@ export class About extends React.Component<IAboutProps> {
         <DialogError>
           Couldn't determine the last time an update check was performed. You
           may be running an old version. Please try manually checking for
-          updates and contact GitHub Support if the problem persists
+          upstream releases again later
         </DialogError>
       )
     }
 
     return null
-  }
-
-  private renderBetaLink() {
-    if (__RELEASE_CHANNEL__ === 'beta') {
-      return
-    }
-
-    return (
-      <div>
-        <p className="no-padding">Looking for the latest features?</p>
-        <p className="no-padding">
-          Check out the{' '}
-          <LinkButton uri="https://desktop.github.com/beta">
-            Beta Channel
-          </LinkButton>
-        </p>
-      </div>
-    )
   }
 
   public render() {
@@ -281,7 +235,6 @@ export class About extends React.Component<IAboutProps> {
           </p>
           {this.renderUpdateDetails()}
           {this.renderUpdateButton()}
-          {this.renderBetaLink()}
           <div className="terms-and-license-container">
             <p className="no-padding terms-and-license">
               <LinkButton onClick={this.props.onShowTermsAndConditions}>

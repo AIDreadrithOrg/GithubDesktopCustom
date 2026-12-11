@@ -1,11 +1,12 @@
 # Development reference
 
 Use [the root README](../README.md) for the daily workflow. These references cover
-local development and app internals, without team, triage, or release procedures.
+local development, personal Windows releases, and app internals.
 
 ## Setup and debugging
 
 - [Setup](contributing/setup.md): tools, install, build, and startup.
+- [Windows releases](windows-release.md): downloads, shared profile, and upstream updates.
 - [Package management](contributing/working-with-packages.md): locked dependencies
   and native modules.
 - [Updating dependencies](contributing/upgrading-dependencies.md).

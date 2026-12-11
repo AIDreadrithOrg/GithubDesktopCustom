@@ -1,8 +1,24 @@
 # GitHub Desktop Custom
 
 A personal fork of [GitHub Desktop](https://github.com/desktop/desktop) for local
-customizations. The app uses Electron, TypeScript, React, and SCSS. There are no
-hosted CI workflows, bots, release pipelines, or community contribution rules.
+customizations. The app uses Electron, TypeScript, React, and SCSS. One Windows
+workflow builds and releases the personal app; upstream team automation is removed.
+
+## Windows builds and updates
+
+Pushing to `development` or manually running **Windows build and release** in
+GitHub Actions creates an optimized production Windows x64 build and publishes
+a GitHub Release with a ZIP and SHA-256 checksum. Extract the complete ZIP to its
+own folder, close the original app, and run `GitHubDesktop.exe`.
+
+Production builds keep the original GitHub Desktop identity and share its
+existing profile. Back up `%APPDATA%\GitHub Desktop` before the first custom run.
+The custom app checks for newer upstream releases and shows notifications and
+release notes. It never downloads or installs an upstream update. Merge upstream
+and rebuild when you choose to update.
+
+See [Windows releases](docs/windows-release.md) for downloads, profile reuse,
+and the manual upstream update steps.
 
 ## Local workflow
 

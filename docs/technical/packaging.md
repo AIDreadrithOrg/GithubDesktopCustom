@@ -2,7 +2,9 @@
 
 `npm run build:dev` compiles the app with webpack and runs `script/build.ts` to
 produce a runnable Electron bundle in `dist/`. `npm run build:prod` uses the
-optimized webpack configuration. Both build locally; neither publishes an app.
+optimized webpack configuration. These commands build locally; neither publishes
+an app. The [personal Windows workflow](../windows-release.md) publishes a ZIP
+and checksum after a production build on GitHub Actions.
 
 ## Build outputs
 
@@ -18,7 +20,8 @@ starts the renderer development server; `npm run start:prod` launches an
 optimized bundle.
 
 macOS builds use local ad-hoc signing. There is no distribution signing identity,
-notarization service, installer generation, delta package, or upload step.
+notarization service, installer generation, or delta package. Windows release
+bundles are unsigned and retain the original production app identity.
 
 ## Dependencies and resources
 

@@ -1,11 +1,7 @@
 import * as React from 'react'
 import { Dispatcher } from '../dispatcher/index'
 import { LinkButton } from '../lib/link-button'
-import {
-  UpdateStatus,
-  lastShowCaseVersionSeen,
-  updateStore,
-} from '../lib/update-store'
+import { lastShowCaseVersionSeen } from '../lib/update-store'
 import { Octicon } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
 import { PopupType } from '../../models/popup'
@@ -20,17 +16,15 @@ import { Emoji } from '../../lib/emoji'
 interface IUpdateAvailableProps {
   readonly dispatcher: Dispatcher
   readonly newReleases: ReadonlyArray<ReleaseSummary> | null
-  readonly isX64ToARM64ImmediateAutoUpdate: boolean
   readonly isUpdateShowcaseVisible: boolean
   readonly emoji: Map<string, Emoji>
   readonly onDismissed: () => void
   readonly prioritizeUpdate: boolean
-  readonly prioritizeUpdateInfoUrl: string | undefined
 }
 
 /**
  * A component which tells the user an update is available and gives them the
- * option of moving into the future or being a luddite.
+ * instructions for updating the personal build manually.
  */
 export class UpdateAvailable extends React.Component<IUpdateAvailableProps> {
   public render() {
@@ -70,20 +64,6 @@ export class UpdateAvailable extends React.Component<IUpdateAvailableProps> {
   }
 
   private renderMessage = () => {
-    if (this.props.isX64ToARM64ImmediateAutoUpdate) {
-      return (
-        <span onSubmit={this.updateNow}>
-          An optimized version of GitHub Desktop is available for your{' '}
-          {__DARWIN__ ? 'Apple silicon' : 'Arm64'} machine and will be installed
-          at the next launch or{' '}
-          <LinkButton onClick={this.updateNow}>
-            restart GitHub Desktop
-          </LinkButton>{' '}
-          now.
-        </span>
-      )
-    }
-
     if (this.props.isUpdateShowcaseVisible) {
       const version =
         this.props.newReleases !== null && this.props.newReleases.length > 0
@@ -109,33 +89,13 @@ export class UpdateAvailable extends React.Component<IUpdateAvailableProps> {
       )
     }
 
-    if (this.props.prioritizeUpdate) {
-      return (
-        <span onSubmit={this.updateNow}>
-          This version of GitHub Desktop is missing{' '}
-          {this.props.prioritizeUpdateInfoUrl ? (
-            <LinkButton uri={this.props.prioritizeUpdateInfoUrl}>
-              important updates
-            </LinkButton>
-          ) : (
-            'important updates'
-          )}
-          . Please{' '}
-          <LinkButton onClick={this.updateNow}>
-            restart GitHub Desktop
-          </LinkButton>{' '}
-          now to install pending updates.
-        </span>
-      )
-    }
-
+    const version = this.props.newReleases?.[0]?.latestVersion
     return (
-      <span onSubmit={this.updateNow}>
-        An updated version of GitHub Desktop is available and will be installed
-        at the next launch. See{' '}
-        <LinkButton onClick={this.showReleaseNotes}>what's new</LinkButton> or{' '}
-        <LinkButton onClick={this.updateNow}>restart GitHub Desktop</LinkButton>
-        .
+      <span>
+        Upstream GitHub Desktop{version === undefined ? '' : ` ${version}`} is
+        available.{' '}
+        <LinkButton onClick={this.showReleaseNotes}>See what's new</LinkButton>.{' '}
+        Merge upstream and rebuild this custom app to update.
       </span>
     )
   }
@@ -171,18 +131,5 @@ export class UpdateAvailable extends React.Component<IUpdateAvailableProps> {
     }
 
     this.dismissUpdateShowCaseVisibility()
-  }
-
-  private updateNow = () => {
-    if (
-      (__RELEASE_CHANNEL__ === 'development' ||
-        __RELEASE_CHANNEL__ === 'test') &&
-      updateStore.state.status !== UpdateStatus.UpdateReady
-    ) {
-      this.props.onDismissed()
-      return // causes a crash.. if no update is available
-    }
-
-    updateStore.quitAndInstallUpdate()
   }
 }
