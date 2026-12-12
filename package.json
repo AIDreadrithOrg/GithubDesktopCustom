@@ -55,6 +55,11 @@
     "node": ">=22.12.0",
     "npm": ">= 11.17.0"
   },
+  "allowScripts": {
+    "esbuild": false,
+    "file:vendor/printenvz": true,
+    "process-proxy": false
+  },
   "overrides": {
     "@github/markdownlint-github": {
       "markdown-it": "14.3.3"

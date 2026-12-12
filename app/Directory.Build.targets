@@ -1,0 +1,9 @@
+<Project>
+  <!-- registry-js 1.16.0 binds references to temporaries and uses mutable
+       pointers for string literals. MSVC rejects both under C++20. -->
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectDirectory)' == '$(MSBuildThisFileDirectory)node_modules\registry-js\build'">
+    <ClCompile>
+      <AdditionalOptions>%(AdditionalOptions) /Zc:strictStrings- /Zc:referenceBinding-</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

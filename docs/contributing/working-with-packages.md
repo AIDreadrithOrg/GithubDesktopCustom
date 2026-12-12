@@ -93,13 +93,12 @@ deduplicating to a different version that also satisfies the dependency range.
 Use `npm ci` for reproducible installs and explicit update commands for intentional
 dependency upgrades.
 
-Cross-compilation installs build tools for the host CPU, but application optional
-packages for the target CPU via npm's `--cpu` option. The application's
-`allowScripts` policy skips only Koffi's install hook, which otherwise tries
-loading a host binary during target installation. Desktop uses the target's
-published Koffi prebuild instead of compiling Koffi from source; missing target
-packages fail the webpack build. Other native install hooks still run normally.
+The root and app manifests use `allowScripts` to approve reviewed install hooks
+by exact registry version or local `file:` path. When updating a dependency,
+review its install script before updating the corresponding approval.
 
-`app/.prebuild-installrc` forces the pinned legacy downloader to attempt prebuilt
-native binaries even though modern npm omits its expected `_from` metadata.
-This setting applies only to prebuild downloads, not npm's dependency checks.
+`app/.prebuild-installrc` makes `fs-admin`, `keytar`, and `registry-js` build
+from source. Dugite verifies its Git archive against a bundled SHA-256 checksum.
+The install hooks for esbuild, process-proxy, and Koffi stay disabled. These
+packages ship binaries directly or through platform-specific dependencies.
+Cross-compilation selects the target's optional app packages with `--cpu`.
