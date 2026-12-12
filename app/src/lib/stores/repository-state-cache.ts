@@ -446,6 +446,8 @@ function getInitialRepositoryState(commitMode: CommitMode): IRepositoryState {
       },
     },
     selectedSection: RepositorySectionTab.Changes,
+    ignoredPaths: [],
+    gitIgnoreRules: [],
     branchesState: {
       tip: { kind: TipState.Unknown },
       defaultBranch: null,

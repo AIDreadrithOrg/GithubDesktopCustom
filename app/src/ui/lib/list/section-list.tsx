@@ -783,6 +783,13 @@ export class SectionList extends React.Component<
     if (!focusWithin) {
       this.focusRow = InvalidRowIndexPath
     } else if (this.props.selectedRows.length === 0) {
+      // A focused header button must not move focus to the first list item.
+      if (
+        isValidRow(this.focusRow, this.props.rowCount) &&
+        !this.canSelectRow(this.focusRow)
+      ) {
+        return
+      }
       const firstSelectableRowIndexPath = this.getFirstSelectableRowIndexPath()
       if (firstSelectableRowIndexPath !== null) {
         this.moveSelectionTo(firstSelectableRowIndexPath, { kind: 'focus' })

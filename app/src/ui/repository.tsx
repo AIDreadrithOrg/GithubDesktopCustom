@@ -10,6 +10,15 @@ import { FilesChangedBadge } from './changes/files-changed-badge'
 import { SelectedCommits, CompareSidebar } from './history'
 import { Resizable } from './resizable'
 import { TabBar } from './tab-bar'
+import { SectionList } from './lib/list/section-list'
+import { RowIndexPath } from './lib/list/list-row-index-path'
+import { GitIgnoreRuleEditor } from './changes/git-ignore-rule-editor'
+import type { IGitIgnoreRule } from '../lib/git/gitignore'
+import { Button } from './lib/button'
+import { PathText } from './lib/path-text'
+import { Octicon } from './octicons'
+import { eyeClosed } from './octicons/octicons.generated'
+import { showContextualMenu } from '../lib/menu-item'
 import {
   IRepositoryState,
   RepositorySectionTab,
@@ -149,11 +158,8 @@ interface IRepositoryViewProps {
 interface IRepositoryViewState {
   readonly changesListScrollTop: number
   readonly compareListScrollTop: number
-}
-
-const enum Tab {
-  Changes = 0,
-  History = 1,
+  /** A tracked path or a rule from .gitignore. Null opens the new rule form. */
+  readonly ignoredSelection?: string | IGitIgnoreRule | null
 }
 
 export class RepositoryView extends React.Component<
@@ -217,14 +223,16 @@ export class RepositoryView extends React.Component<
     return <FilesChangedBadge filesChangedCount={filesChangedCount} />
   }
 
+  private get ignoredCount() {
+    const { ignoredPaths, gitIgnoreRules } = this.props.state
+    return ignoredPaths.length + gitIgnoreRules.length
+  }
+
   private renderTabs(): JSX.Element {
-    const selectedTab =
-      this.props.state.selectedSection === RepositorySectionTab.Changes
-        ? Tab.Changes
-        : Tab.History
+    const { selectedSection } = this.props.state
 
     return (
-      <TabBar selectedIndex={selectedTab} onTabClicked={this.onTabClicked}>
+      <TabBar selectedIndex={selectedSection} onTabClicked={this.onTabClicked}>
         <span className="with-indicator" id="changes-tab">
           <span>Changes</span>
           {this.renderChangesBadge()}
@@ -233,6 +241,12 @@ export class RepositoryView extends React.Component<
         <div className="with-indicator" id="history-tab">
           <span>History</span>
         </div>
+        {this.ignoredCount > 0 && (
+          <span className="with-indicator" id="ignored-tab">
+            <span>Ignored</span>
+            <FilesChangedBadge filesChangedCount={this.ignoredCount} />
+          </span>
+        )}
       </TabBar>
     )
   }
@@ -271,7 +285,7 @@ export class RepositoryView extends React.Component<
     const availableWidth = clamp(this.props.sidebarWidth) - 1
 
     const scrollTop =
-      this.previousSection === RepositorySectionTab.History
+      this.previousSection !== RepositorySectionTab.Changes
         ? this.state.changesListScrollTop
         : undefined
     this.previousSection = RepositorySectionTab.Changes
@@ -291,13 +305,7 @@ export class RepositoryView extends React.Component<
         issuesStore={this.props.issuesStore}
         availableWidth={availableWidth}
         gitHubUserStore={this.props.gitHubUserStore}
-        isCommitting={
-          this.props.state.isCommitting ||
-          isRepositoryAffectedByAssistedCommit(this.props.repository.path) ||
-          isAssistedCommitRepositoryLocked(
-            this.props.state.changesState.assistedCommit
-          )
-        }
+        isCommitting={this.isCommitInProgress}
         hookProgress={this.props.state.hookProgress}
         onShowCommitProgress={
           this.props.state.subscribeToCommitOutput
@@ -356,7 +364,7 @@ export class RepositoryView extends React.Component<
     const currentBranch = tip.kind === TipState.Valid ? tip.branch : null
     const scrollTop =
       this.forceCompareListScrollTop ||
-      this.previousSection === RepositorySectionTab.Changes
+      this.previousSection !== RepositorySectionTab.History
         ? this.state.compareListScrollTop
         : undefined
     this.previousSection = RepositorySectionTab.History
@@ -400,6 +408,180 @@ export class RepositoryView extends React.Component<
     )
   }
 
+  private get selectedIgnoredRow(): RowIndexPath | null {
+    const { ignoredPaths, gitIgnoreRules } = this.props.state
+    const { ignoredSelection } = this.state
+    if (ignoredSelection === null) {
+      return null
+    }
+    if (typeof ignoredSelection === 'string') {
+      const index = ignoredPaths.indexOf(ignoredSelection)
+      if (index !== -1) {
+        return { section: 0, row: index + 1 }
+      }
+    } else if (ignoredSelection !== undefined) {
+      const index = gitIgnoreRules.findIndex(
+        rule => rule.line === ignoredSelection.line
+      )
+      if (index !== -1) {
+        return { section: 1, row: index + 1 }
+      }
+    }
+    return { section: ignoredPaths.length > 0 ? 0 : 1, row: 1 }
+  }
+
+  private get isCommitInProgress() {
+    const { state, repository } = this.props
+    return (
+      state.isCommitting ||
+      isRepositoryAffectedByAssistedCommit(repository.path) ||
+      isAssistedCommitRepositoryLocked(state.changesState.assistedCommit)
+    )
+  }
+
+  private getIgnoredItem = ({ section, row }: RowIndexPath) =>
+    section === 0
+      ? this.props.state.ignoredPaths[row - 1]
+      : this.props.state.gitIgnoreRules[row - 1]
+
+  private ignoredSectionHasHeader = () => true
+  private canSelectIgnoredRow = ({ row }: RowIndexPath) => row > 0
+
+  private getIgnoredRowLabel = (index: RowIndexPath) => {
+    if (index.row === 0) {
+      return index.section === 0 ? 'Tracked files' : '.gitignore rules'
+    }
+    const item = this.getIgnoredItem(index)
+    return typeof item === 'string' ? item : item.pattern
+  }
+
+  private renderIgnoredRow = (index: RowIndexPath) => {
+    const label = this.getIgnoredRowLabel(index)
+    if (index.row === 0) {
+      return <div className="ignored-section-header">{label}</div>
+    }
+    return (
+      <div className="file">
+        {index.section === 0 ? (
+          <PathText
+            path={label}
+            availableWidth={clamp(this.props.sidebarWidth) - 21}
+          />
+        ) : (
+          <code title={label}>{label}</code>
+        )}
+      </div>
+    )
+  }
+
+  private onIgnoredRowChanged = (index: RowIndexPath) => {
+    this.setState({ ignoredSelection: this.getIgnoredItem(index) })
+  }
+
+  private onAddRule = () => this.setState({ ignoredSelection: null })
+  private onCancelAddRule = () => this.setState({ ignoredSelection: undefined })
+
+  private onSaveRule = async (
+    rule: IGitIgnoreRule | null,
+    pattern: string | null
+  ) => {
+    const { dispatcher, repository } = this.props
+    try {
+      if (rule !== null) {
+        await dispatcher.updateGitIgnoreRule(repository, rule, pattern)
+      } else if (pattern !== null) {
+        await dispatcher.appendIgnoreRule(repository, pattern)
+        this.setState({
+          ignoredSelection: this.props.state.gitIgnoreRules.at(-1),
+        })
+      }
+    } catch (error) {
+      await dispatcher.postError(error)
+    }
+  }
+
+  private onIgnoredContextMenu = (
+    index: RowIndexPath,
+    event: React.MouseEvent
+  ) => {
+    event.preventDefault()
+    if (index.row === 0) {
+      return
+    }
+    const { dispatcher, repository } = this.props
+    const item = this.getIgnoredItem(index)
+    if (typeof item !== 'string') {
+      showContextualMenu([
+        {
+          label: __DARWIN__ ? 'Edit Rule' : 'Edit rule',
+          action: () => this.onIgnoredRowChanged(index),
+        },
+        {
+          label: 'Remove from .gitignore',
+          enabled: !this.isCommitInProgress,
+          action: () => this.onSaveRule(item, null),
+        },
+      ])
+      return
+    }
+    showContextualMenu([
+      {
+        label: __DARWIN__ ? 'Resume Tracking' : 'Resume tracking',
+        enabled: !this.isCommitInProgress,
+        action: () => dispatcher.setChangesIgnored(repository, [item], false),
+      },
+    ])
+  }
+
+  private onResumeTracking = () => {
+    const { dispatcher, repository } = this.props
+    const selected = this.selectedIgnoredRow
+    if (selected !== null && selected.section === 0) {
+      dispatcher.setChangesIgnored(
+        repository,
+        [this.props.state.ignoredPaths[selected.row - 1]],
+        false
+      )
+    }
+  }
+
+  private renderIgnoredSidebar() {
+    this.previousSection = RepositorySectionTab.Ignored
+    const { ignoredPaths, gitIgnoreRules } = this.props.state
+    const selected = this.selectedIgnoredRow
+    return (
+      <div
+        className="panel ignored-sidebar"
+        role="tabpanel"
+        aria-labelledby="ignored-tab"
+      >
+        <div className="file-list">
+          <SectionList
+            rowCount={[ignoredPaths.length, gitIgnoreRules.length].map(n =>
+              n > 0 ? n + 1 : 0
+            )}
+            rowHeight={29}
+            sectionHasHeader={this.ignoredSectionHasHeader}
+            canSelectRow={this.canSelectIgnoredRow}
+            rowRenderer={this.renderIgnoredRow}
+            selectedRows={selected === null ? [] : [selected]}
+            onSelectedRowChanged={this.onIgnoredRowChanged}
+            onRowContextMenu={this.onIgnoredContextMenu}
+            getRowAriaLabel={this.getIgnoredRowLabel}
+            invalidationProps={{
+              ignoredPaths,
+              gitIgnoreRules,
+              width: this.props.sidebarWidth.value,
+            }}
+          />
+        </div>
+        <Button onClick={this.onAddRule} disabled={this.isCommitInProgress}>
+          Add .gitignore rule
+        </Button>
+      </div>
+    )
+  }
+
   private renderSidebarContents(): JSX.Element {
     const selectedSection = this.props.state.selectedSection
 
@@ -407,6 +589,8 @@ export class RepositoryView extends React.Component<
       return this.renderChangesSidebar()
     } else if (selectedSection === RepositorySectionTab.History) {
       return this.renderCompareSidebar()
+    } else if (selectedSection === RepositorySectionTab.Ignored) {
+      return this.renderIgnoredSidebar()
     } else {
       return assertNever(selectedSection, 'Unknown repository section')
     }
@@ -615,13 +799,7 @@ export class RepositoryView extends React.Component<
           dispatcher={this.props.dispatcher}
           file={selectedFile}
           diff={diff}
-          isCommitting={
-            this.props.state.isCommitting ||
-            isRepositoryAffectedByAssistedCommit(this.props.repository.path) ||
-            isAssistedCommitRepositoryLocked(
-              this.props.state.changesState.assistedCommit
-            )
-          }
+          isCommitting={this.isCommitInProgress}
           imageDiffType={this.props.imageDiffType}
           hideWhitespaceInDiff={this.props.hideWhitespaceInChangesDiff}
           showSideBySideDiff={this.props.showSideBySideDiff}
@@ -652,6 +830,36 @@ export class RepositoryView extends React.Component<
       return this.renderContentForChanges()
     } else if (selectedSection === RepositorySectionTab.History) {
       return this.renderContentForHistory()
+    } else if (selectedSection === RepositorySectionTab.Ignored) {
+      const row = this.selectedIgnoredRow
+      const item = row === null ? null : this.getIgnoredItem(row)
+      if (typeof item !== 'string') {
+        return (
+          <GitIgnoreRuleEditor
+            key={item === null ? 'new' : `${item.line}-${item.pattern}`}
+            rule={item}
+            disabled={this.isCommitInProgress}
+            onSave={this.onSaveRule}
+            onCancel={this.onCancelAddRule}
+          />
+        )
+      }
+      return (
+        <div className="panel blankslate ignored-changes">
+          <Octicon symbol={eyeClosed} height={32} />
+          <strong>{item}</strong>
+          <span>
+            Git assumes this file is unchanged. Resume tracking to see local
+            edits in Changes.
+          </span>
+          <Button
+            onClick={this.onResumeTracking}
+            disabled={this.isCommitInProgress}
+          >
+            Resume tracking
+          </Button>
+        </div>
+      )
     } else {
       return assertNever(selectedSection, 'Unknown repository section')
     }
@@ -708,38 +916,21 @@ export class RepositoryView extends React.Component<
       return
     }
 
-    // Toggle tab selection on Ctrl+Tab. Note that we don't care
-    // about the shift key here, we can get away with that as long
-    // as there's only two tabs.
     if (event.ctrlKey && event.key === 'Tab') {
-      this.changeTab()
+      const { selectedSection } = this.props.state
+      const count = this.ignoredCount > 0 ? 3 : 2
+      const delta = event.shiftKey ? -1 : 1
+      this.onTabClicked((selectedSection + delta + count) % count)
       event.preventDefault()
     }
   }
 
-  private changeTab() {
-    const section =
-      this.props.state.selectedSection === RepositorySectionTab.History
-        ? RepositorySectionTab.Changes
-        : RepositorySectionTab.History
-
+  private onTabClicked = (section: RepositorySectionTab) => {
     this.props.dispatcher.changeRepositorySection(
       this.props.repository,
       section
     )
-  }
-
-  private onTabClicked = (tab: Tab) => {
-    const section =
-      tab === Tab.History
-        ? RepositorySectionTab.History
-        : RepositorySectionTab.Changes
-
-    this.props.dispatcher.changeRepositorySection(
-      this.props.repository,
-      section
-    )
-    if (!!section) {
+    if (section === RepositorySectionTab.History) {
       this.props.dispatcher.updateCompareForm(this.props.repository, {
         showBranchList: false,
       })

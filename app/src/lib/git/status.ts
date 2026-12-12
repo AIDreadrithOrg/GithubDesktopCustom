@@ -342,9 +342,19 @@ function buildStatusMap(
 
   const selection = DiffSelection.fromInitialSelection(initialSelectionType)
 
+  // assume-unchanged only hides working tree edits, never staged changes.
+  const canIgnoreChanges =
+    entry.statusCode[0] === GitStatusEntry.Unchanged &&
+    (appStatus.kind === AppFileStatusKind.Modified ||
+      appStatus.kind === AppFileStatusKind.Deleted)
   files.set(
     entry.path,
-    new WorkingDirectoryFileChange(entry.path, appStatus, selection)
+    new WorkingDirectoryFileChange(
+      entry.path,
+      appStatus,
+      selection,
+      canIgnoreChanges
+    )
   )
   return files
 }

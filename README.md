@@ -41,9 +41,33 @@ for main-process changes. The executable is under `dist/` after a build.
 launches it. Distribution installers, release PRs, and notarization are removed.
 Local macOS bundles use ad-hoc signing.
 
+On Windows, builds package the replacement before closing and reopening the
+running copy from that build folder. Other installations and build variants
+stay open.
+
 Repository tabs open below the toolbar. Selecting a repository opens or focuses
 its tab, each tab shows its uncommitted-file count, and the x closes the tab
-without removing the repository or its files. Open tabs last for the app session.
+without removing the repository or its files. Drag tabs to reorder them, or
+focus a tab and press Ctrl+Shift+Left or Ctrl+Shift+Right. Desktop restores
+open tabs, their order, and the active repository at startup. Closing all tabs
+leaves them closed on the next launch.
+
+In the repository picker, **Recents** starts expanded and lists up to 30
+previously used repositories, most recent first. Other groups start collapsed.
+Click a group heading to toggle it. Searching expands matching groups, and
+clearing the search restores your previous view.
+
+The **Ignored** tab appears next to **History** when a repository has either
+of these kinds of entries.
+
+- **Tracked files** lists files marked `assume-unchanged` in the local Git
+  index. Right-click an unstaged edit in **Changes** and choose **Ignore
+  changes** to set the flag. Choose **Resume tracking** in **Ignored** to clear it.
+- **.gitignore rules** lists patterns from the repository's root `.gitignore`
+  in file order. Select a rule to edit or remove it, or choose **Add .gitignore
+  rule**. These edits appear in **Changes** and can be committed. To create
+  the first rule when the tab is hidden, use the file or folder ignore actions
+  in **Changes**, or open **Repository settings** and select **Ignored files**.
 
 ## Checks
 

@@ -16,6 +16,7 @@ import { ICommitIdentitySettings } from './managed-commit-identity'
 import { CommitIdentity } from '../models/commit-identity'
 import { IDiff, ImageDiffType } from '../models/diff'
 import { Repository, ILocalRepositoryState } from '../models/repository'
+import type { IGitIgnoreRule } from './git/gitignore'
 import { Branch, IAheadBehind } from '../models/branch'
 import { Tip } from '../models/tip'
 import { Commit } from '../models/commit'
@@ -488,6 +489,7 @@ export type Foldout =
 export enum RepositorySectionTab {
   Changes,
   History,
+  Ignored,
 }
 
 /**
@@ -564,6 +566,9 @@ export interface IRepositoryState {
   readonly changesState: IChangesState
   readonly compareState: ICompareState
   readonly selectedSection: RepositorySectionTab
+  /** Paths marked assume-unchanged in this worktree's index. */
+  readonly ignoredPaths: ReadonlyArray<string>
+  readonly gitIgnoreRules: ReadonlyArray<IGitIgnoreRule>
 
   /**
    * The state of the current pull request view in the repository.

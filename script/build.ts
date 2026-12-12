@@ -50,6 +50,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   unlinkSync,
   writeFileSync,
@@ -71,9 +72,6 @@ const extendInfoPath = `${projectRoot}/script/info.plist`
 const outRoot = path.join(projectRoot, 'out')
 
 console.log(`Building for ${getChannel()}…`)
-
-console.log('Removing old app bundle…')
-rmSync(getDistRoot(), { recursive: true, force: true })
 
 console.log('Copying dependencies…')
 copyDependencies()
@@ -165,12 +163,14 @@ async function packageApp() {
     `Unable to find Assets.car at ${assetsCarPath}`
   )
 
-  return packager({
+  // Keep the running Windows bundle intact until its replacement is ready.
+  const windows = process.platform === 'win32'
+  const bundles = await packager({
     name: getExecutableName(),
     platform: toPackagePlatform(process.platform),
     arch: toPackageArch(process.env.TARGET_ARCH),
     asar: false, // TODO: Probably wanna enable this down the road.
-    out: getDistRoot(),
+    out: windows ? join(getDistRoot(), '.staging') : getDistRoot(),
     // Packager probes for a sibling .icon file and requires macOS 26 to compile
     // it. Use a distinct basename so older build hosts use the prebuilt ICNS.
     icon: join(
@@ -228,6 +228,71 @@ async function packageApp() {
       InternalName: getProductName(),
     },
   })
+
+  return windows ? bundles.map(replaceWindowsBundle) : bundles
+}
+
+function replaceWindowsBundle(staged: string) {
+  const target = join(getDistRoot(), path.basename(staged))
+  const executable = join(target, `${getExecutableName()}.exe`)
+  const restart = existsSync(executable) && closeWindowsApp(executable)
+
+  rmSync(target, { recursive: true, force: true, maxRetries: 5 })
+  renameSync(staged, target)
+
+  if (restart) {
+    console.log(`Reopening ${executable}…`)
+    // Closing the dev app also stops its renderer server. Start both again.
+    const launch = isDevelopmentBuild
+      ? getNpmCommand(['start'])
+      : { executable, args: [] }
+    cp.spawn(launch.executable, launch.args, {
+      cwd: projectRoot,
+      detached: true,
+      // Hide the npm console, but let the production app show its window.
+      windowsHide: isDevelopmentBuild,
+      stdio: 'ignore',
+    }).unref()
+  }
+  return target
+}
+
+function closeWindowsApp(executable: string): boolean {
+  // Match the full path to leave installed copies and other checkouts alone.
+  const command = `
+    $ErrorActionPreference = 'Stop'
+    $name = [IO.Path]::GetFileNameWithoutExtension($env:DESKTOP_BUILD_EXE)
+    $processes = Get-Process -Name $name -ErrorAction SilentlyContinue |
+      Where-Object { $_.Path -eq $env:DESKTOP_BUILD_EXE }
+    if (!$processes) { exit 0 }
+    if (!($processes | Where-Object { $_.MainWindowHandle -ne 0 })) {
+      # Desktop's single-instance handler reveals its hidden window.
+      $activation = Start-Process -FilePath $env:DESKTOP_BUILD_EXE -WindowStyle Hidden -PassThru
+      [void]$activation.WaitForExit(5000)
+    }
+    foreach ($process in $processes) {
+      $process.Refresh()
+      if (!$process.HasExited -and $process.MainWindowHandle -ne 0) {
+        [void]$process.CloseMainWindow()
+      }
+    }
+    foreach ($process in $processes) {
+      if (!$process.HasExited -and !$process.WaitForExit(10000)) {
+        throw "Timed out closing $env:DESKTOP_BUILD_EXE"
+      }
+    }
+    Write-Output 'closed'
+  `
+  const result = cp.execFileSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', command],
+    {
+      env: { ...process.env, DESKTOP_BUILD_EXE: executable },
+      encoding: 'utf8',
+      windowsHide: true,
+    }
+  )
+  return result.trim() === 'closed'
 }
 
 function removeAndCopy(source: string, destination: string) {

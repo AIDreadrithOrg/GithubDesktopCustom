@@ -92,6 +92,8 @@ interface IRepositoriesListProps {
 interface IRepositoriesListState {
   readonly newRepositoryMenuExpanded: boolean
   readonly selectedItem: IRepositoryListItem | null
+  readonly expandedGroups: ReadonlySet<string>
+  readonly collapsedSearchGroups: ReadonlySet<string>
 }
 
 const RowHeight = 29
@@ -163,6 +165,8 @@ export class RepositoriesList extends React.Component<
     this.state = {
       newRepositoryMenuExpanded: false,
       selectedItem: null,
+      expandedGroups: new Set([getGroupKey({ kind: 'recent' })]),
+      collapsedSearchGroups: new Set(),
     }
   }
 
@@ -270,25 +274,75 @@ export class RepositoriesList extends React.Component<
     } else if (kind === 'dotcom') {
       return group.owner.login + qualifier
     } else if (kind === 'recent') {
-      return 'Recent'
+      return 'Recents'
     } else {
       assertNever(kind, `Unknown repository group kind ${kind}`)
     }
   }
 
+  private isGroupCollapsed = (group: RepositoryListGroup) => {
+    const key = getGroupKey(group)
+    return this.props.filterText
+      ? this.state.collapsedSearchGroups.has(key)
+      : !this.state.expandedGroups.has(key)
+  }
+
+  private onToggleGroup = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const key = event.currentTarget.value
+    const field = this.props.filterText
+      ? 'collapsedSearchGroups'
+      : 'expandedGroups'
+    this.setState(state => {
+      const groups = new Set(state[field])
+      if (groups.has(key)) {
+        groups.delete(key)
+      } else {
+        groups.add(key)
+      }
+      return { ...state, [field]: groups }
+    })
+  }
+
+  private onGroupKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    // Let the button handle activation without opening a selected repository.
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.stopPropagation()
+    }
+  }
+
+  private onFilterTextChanged = (text: string) => {
+    // Reveal matches for each new query without changing the unfiltered list.
+    if (this.state.collapsedSearchGroups.size > 0) {
+      this.setState({ collapsedSearchGroups: new Set() })
+    }
+    this.props.onFilterTextChanged(text)
+  }
+
   private renderGroupHeader = (group: RepositoryListGroup) => {
     const label = this.getGroupLabel(group)
+    const collapsed = this.isGroupCollapsed(group)
 
     return (
-      <TooltippedContent
-        key={getGroupKey(group)}
+      <button
+        type="button"
+        value={getGroupKey(group)}
         className="filter-list-group-header"
-        tooltip={label}
-        onlyWhenOverflowed={true}
-        tagName="div"
+        aria-expanded={!collapsed}
+        onClick={this.onToggleGroup}
+        onKeyDown={this.onGroupKeyDown}
       >
-        {label}
-      </TooltippedContent>
+        <Octicon
+          symbol={collapsed ? octicons.chevronRight : octicons.chevronDown}
+        />
+        <TooltippedContent
+          className="group-name"
+          tooltip={label}
+          onlyWhenOverflowed={true}
+          tagName="span"
+        >
+          {label}
+        </TooltippedContent>
+      </button>
     )
   }
 
@@ -364,10 +418,11 @@ export class RepositoriesList extends React.Component<
           rowHeight={RowHeight}
           selectedItem={selectedItem}
           filterText={this.props.filterText}
-          onFilterTextChanged={this.props.onFilterTextChanged}
+          onFilterTextChanged={this.onFilterTextChanged}
           renderItem={this.renderItem}
           renderRowFocusTooltip={this.renderRowFocusTooltip}
           renderGroupHeader={this.renderGroupHeader}
+          isGroupCollapsed={this.isGroupCollapsed}
           onItemClick={this.onItemClick}
           renderPostFilter={this.renderPostFilter}
           renderNoItems={this.renderNoItems}
@@ -376,6 +431,8 @@ export class RepositoriesList extends React.Component<
             repositories: this.props.repositories,
             filterText: this.props.filterText,
             accounts: this.props.accounts,
+            expandedGroups: this.state.expandedGroups,
+            collapsedSearchGroups: this.state.collapsedSearchGroups,
           }}
           onItemContextMenu={this.onItemContextMenu}
           getGroupAriaLabel={this.getGroupAriaLabelGetter(groups)}

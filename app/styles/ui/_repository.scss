@@ -17,6 +17,64 @@
     gap: var(--spacing);
   }
 
+  .ignored-changes {
+    flex-direction: column;
+    gap: var(--spacing);
+    min-width: 0;
+
+    strong {
+      color: var(--text-color);
+      overflow-wrap: anywhere;
+    }
+
+    > span {
+      max-width: 40ch;
+    }
+  }
+
+  .gitignore-rule-editor {
+    text-align: left;
+    width: min(100%, 480px);
+
+    h2 {
+      font-size: var(--font-size-xl);
+      font-weight: var(--font-weight-semibold);
+      color: var(--text-color);
+    }
+
+    input {
+      font-family: var(--font-family-monospace);
+    }
+
+    .rule-actions {
+      display: flex;
+      gap: var(--spacing);
+      margin-top: var(--spacing-double);
+    }
+  }
+
+  .ignored-sidebar {
+    .file-list {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .ignored-section-header {
+      padding-inline: var(--spacing);
+      font-weight: var(--font-weight-semibold);
+      color: var(--text-secondary-color);
+    }
+
+    code {
+      @include ellipsis;
+      white-space: pre;
+    }
+
+    > button {
+      margin: var(--spacing);
+    }
+  }
+
   &-sidebar {
     display: flex;
     flex-direction: column;
@@ -24,6 +82,10 @@
 
     .tab-bar {
       flex-shrink: 0;
+
+      &:has(#ignored-tab) .tab-bar-item {
+        padding-inline: var(--spacing-half);
+      }
     }
 
     .panel {

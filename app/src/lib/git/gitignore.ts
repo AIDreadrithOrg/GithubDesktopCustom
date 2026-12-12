@@ -95,6 +95,53 @@ export async function readGitIgnoreAtRoot(
   }
 }
 
+export interface IGitIgnoreRule {
+  /** One-based line number, including comments and blank lines. */
+  readonly line: number
+  readonly pattern: string
+}
+
+/** Keep the order, escaping, and negations from the root .gitignore. */
+export async function getGitIgnoreRules(
+  repository: Repository
+): Promise<ReadonlyArray<IGitIgnoreRule>> {
+  const contents = await readGitIgnoreAtRoot(repository)
+  if (contents === null) {
+    return []
+  }
+  const rules: IGitIgnoreRule[] = []
+  contents
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .forEach((pattern, index) => {
+      if (pattern.trim().length > 0 && !pattern.startsWith('#')) {
+        rules.push({ line: index + 1, pattern })
+      }
+    })
+  return rules
+}
+
+/** Edit just the chosen line, preserving comments, duplicate rules and line endings. */
+export async function updateGitIgnoreRule(
+  repository: Repository,
+  rule: IGitIgnoreRule,
+  replacement: string | null
+): Promise<void> {
+  const text = (await readGitIgnoreAtRoot(repository)) ?? ''
+  const bom = text.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const lines = text.slice(bom.length).split(/(?<=\n)/)
+  const index = rule.line - 1
+  const line = lines[index]
+  if (line === undefined || line.replace(/\r?\n$/, '') !== rule.pattern) {
+    throw new Error(
+      'The .gitignore rule changed on disk. Refresh and try again.'
+    )
+  }
+  lines[index] =
+    replacement === null ? '' : replacement + line.slice(rule.pattern.length)
+  await writeGitIgnoreFile(repository, bom + lines.join(''))
+}
+
 /**
  * Persist the given content to the repository root .gitignore.
  *
@@ -115,7 +162,17 @@ export async function saveGitIgnore(
     })
   }
 
-  const fileContents = await formatGitIgnoreContents(text, repository)
+  await writeGitIgnoreFile(
+    repository,
+    await formatGitIgnoreContents(text, repository)
+  )
+}
+
+async function writeGitIgnoreFile(
+  repository: Repository,
+  fileContents: string
+) {
+  const ignorePath = Path.join(repository.path, '.gitignore')
   const file =
     (await openExistingGitIgnore(ignorePath, FS.constants.O_WRONLY)) ??
     (await open(

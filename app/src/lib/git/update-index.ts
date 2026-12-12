@@ -7,6 +7,35 @@ import {
   AppFileStatusKind,
 } from '../../models/status'
 
+/** With -v, lowercase tags mark entries with the assume-unchanged bit set. */
+export async function getAssumeUnchangedPaths(
+  repository: Repository
+): Promise<ReadonlyArray<string>> {
+  const { stdout } = await git(
+    ['ls-files', '-v', '-z'],
+    repository.path,
+    'getAssumeUnchangedPaths'
+  )
+  return stdout
+    .split('\0')
+    .filter(entry => /^[a-z] /.test(entry))
+    .map(entry => entry.slice(2))
+}
+
+export async function setAssumeUnchanged(
+  repository: Repository,
+  paths: ReadonlyArray<string>,
+  ignored: boolean
+): Promise<void> {
+  const flag = ignored ? '--assume-unchanged' : '--no-assume-unchanged'
+  await git(
+    ['update-index', flag, '-z', '--stdin'],
+    repository.path,
+    'setAssumeUnchanged',
+    { stdin: paths.join('\0') }
+  )
+}
+
 interface IUpdateIndexOptions {
   /**
    * Whether or not to add a file when it exists in the working directory

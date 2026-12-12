@@ -1052,7 +1052,7 @@ export class App extends React.Component<IAppProps, IAppState> {
 
   public componentDidMount() {
     document.ondragover = e => {
-      if (e.dataTransfer != null) {
+      if (e.dataTransfer != null && e.dataTransfer.types.includes('Files')) {
         if (this.isShowingModal) {
           e.dataTransfer.dropEffect = 'none'
         } else {
@@ -1071,7 +1071,7 @@ export class App extends React.Component<IAppProps, IAppState> {
       if (this.isShowingModal) {
         return
       }
-      if (e.dataTransfer != null) {
+      if (e.dataTransfer != null && e.dataTransfer.files.length > 0) {
         const files = e.dataTransfer.files
         this.handleDragAndDrop(files)
       }
@@ -3404,6 +3404,7 @@ export class App extends React.Component<IAppProps, IAppState> {
           localRepositoryStateLookup={this.state.localRepositoryStateLookup}
           appIsFocused={this.state.appIsFocused}
           onSelect={this.onSelectionChanged}
+          onMove={this.onRepositoryTabMoved}
           onClose={this.onRepositoryTabClosed}
           onRefresh={this.onRefreshRepositoryTabs}
         />
@@ -4197,6 +4198,9 @@ export class App extends React.Component<IAppProps, IAppState> {
   private onRepositoryTabClosed = (repositoryID: number) => {
     this.props.dispatcher.closeRepositoryTab(repositoryID)
   }
+
+  private onRepositoryTabMoved = (repositoryID: number, toIndex: number) =>
+    this.props.dispatcher.moveRepositoryTab(repositoryID, toIndex)
 
   private onRefreshRepositoryTabs = () =>
     this.props.dispatcher.refreshOpenRepositoryTabs()

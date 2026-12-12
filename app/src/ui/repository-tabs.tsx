@@ -15,6 +15,7 @@ interface IRepositoryTabsProps {
   >
   readonly appIsFocused: boolean
   readonly onSelect: (repository: Repository | CloningRepository) => void
+  readonly onMove?: (repositoryID: number, toIndex: number) => void
   readonly onClose: (repositoryID: number) => void
   readonly onRefresh: () => Promise<void>
 }
@@ -26,10 +27,13 @@ export function RepositoryTabs({
   localRepositoryStateLookup,
   appIsFocused,
   onSelect,
+  onMove,
   onClose,
   onRefresh,
 }: IRepositoryTabsProps) {
   const buttons = React.useRef(new Map<number, HTMLButtonElement>())
+  const dragging = React.useRef<number>()
+  const [dropIndex, setDropIndex] = React.useState<number>()
   const hasRepositories = repositories.length > 0
   const hasInactiveRepositories = repositories.some(
     repository =>
@@ -68,6 +72,62 @@ export function RepositoryTabs({
       })
     }
   }, [selectedRepositoryID])
+
+  const onDragStart = React.useCallback(
+    (id: number, event: React.DragEvent) => {
+      dragging.current = id
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('application/x-repository-tab', String(id))
+    },
+    []
+  )
+
+  const endDrag = React.useCallback(() => {
+    dragging.current = undefined
+    setDropIndex(undefined)
+  }, [])
+
+  const onDragLeave = React.useCallback((event: React.DragEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setDropIndex(undefined)
+    }
+  }, [])
+
+  const onDragOver = React.useCallback(
+    (event: React.DragEvent) => {
+      if (dragging.current === undefined) {
+        return
+      }
+
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'move'
+      const index = repositories.findIndex(repository => {
+        const tab = buttons.current.get(repository.id)?.parentElement
+        if (!tab) {
+          return false
+        }
+        const { left, width } = tab.getBoundingClientRect()
+        return event.clientX < left + width / 2
+      })
+      setDropIndex(index === -1 ? repositories.length : index)
+    },
+    [repositories]
+  )
+
+  const onDrop = React.useCallback(
+    (event: React.DragEvent) => {
+      const id = dragging.current
+      if (id === undefined || dropIndex === undefined) {
+        return
+      }
+
+      event.preventDefault()
+      const from = repositories.findIndex(r => r.id === id)
+      onMove?.(id, from < dropIndex ? dropIndex - 1 : dropIndex)
+      endDrag()
+    },
+    [dropIndex, endDrag, onMove, repositories]
+  )
 
   const closeTab = React.useCallback(
     (index: number) => {
@@ -109,11 +169,15 @@ export function RepositoryTabs({
           return
       }
       event.preventDefault()
+      if (event.ctrlKey && event.shiftKey && onMove) {
+        onMove(repositories[index].id, nextIndex)
+        return
+      }
       const repository = repositories[nextIndex]
       buttons.current.get(repository.id)?.focus()
       onSelect(repository)
     },
-    [repositories, onSelect, closeTab]
+    [repositories, onSelect, onMove, closeTab]
   )
 
   const onButtonRef = React.useCallback(
@@ -135,7 +199,12 @@ export function RepositoryTabs({
     <div
       className="repository-tabs"
       role="tablist"
+      tabIndex={-1}
       aria-label="Open repositories"
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={endDrag}
+      onDragLeave={onDragLeave}
     >
       {repositories.map((repository, index) => (
         <RepositoryTab
@@ -143,6 +212,13 @@ export function RepositoryTabs({
           repository={repository}
           index={index}
           selected={selectedRepositoryID === repository.id}
+          dropBefore={dropIndex === index}
+          dropAfter={
+            dropIndex === repositories.length && index === dropIndex - 1
+          }
+          onDragStart={
+            onMove && repositories.length > 1 ? onDragStart : undefined
+          }
           count={
             localRepositoryStateLookup.get(repository.id)?.changedFilesCount
           }
@@ -160,6 +236,9 @@ interface IRepositoryTabProps {
   readonly repository: Repository | CloningRepository
   readonly index: number
   readonly selected: boolean
+  readonly dropBefore: boolean
+  readonly dropAfter: boolean
+  readonly onDragStart?: (id: number, event: React.DragEvent) => void
   readonly count: number | undefined
   readonly onSelect: IRepositoryTabsProps['onSelect']
   readonly onClose: (index: number) => void
@@ -174,6 +253,9 @@ function RepositoryTab({
   repository,
   index,
   selected,
+  dropBefore,
+  dropAfter,
+  onDragStart,
   count,
   onSelect,
   onClose,
@@ -197,6 +279,12 @@ function RepositoryTab({
     [onSelect, repository]
   )
   const onCloseClick = React.useCallback(() => onClose(index), [onClose, index])
+  const onTabDragStart = React.useCallback(
+    (event: React.DragEvent) => {
+      onDragStart?.(repository.id, event)
+    },
+    [onDragStart, repository.id]
+  )
   const onTabKeyDown = React.useCallback(
     (event: React.KeyboardEvent) => onKeyDown(event, index),
     [onKeyDown, index]
@@ -209,7 +297,11 @@ function RepositoryTab({
   return (
     <TooltippedContent
       tagName="div"
-      className={classNames('repository-tab', { selected })}
+      className={classNames('repository-tab', {
+        selected,
+        'drop-before': dropBefore,
+        'drop-after': dropAfter,
+      })}
       tooltip={`${repository.path} — ${status}`}
     >
       <button
@@ -223,6 +315,8 @@ function RepositoryTab({
         aria-describedby={`repository-tab-path-${repository.id}`}
         tabIndex={selected ? 0 : -1}
         ref={onRef}
+        draggable={onDragStart !== undefined}
+        onDragStart={onTabDragStart}
         onClick={onClick}
         onKeyDown={onTabKeyDown}
       >

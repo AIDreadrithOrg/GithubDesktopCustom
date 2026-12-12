@@ -120,6 +120,7 @@ import { IStashEntry } from '../../models/stash-entry'
 import { WorkflowPreferences } from '../../models/workflow-preferences'
 import { resolveWithin } from '../../lib/path'
 import { CherryPickResult } from '../../lib/git/cherry-pick'
+import type { IGitIgnoreRule } from '../../lib/git/gitignore'
 import { sleep } from '../../lib/promise'
 import { DragElement, DragType } from '../../models/drag-drop'
 import { ILastThankYou } from '../../models/last-thank-you'
@@ -384,6 +385,11 @@ export class Dispatcher {
     return this.appStore._selectRepository(repository)
   }
 
+  /** Move an open repository without changing the active tab. */
+  public moveRepositoryTab(repositoryID: number, toIndex: number) {
+    this.appStore._moveRepositoryTab(repositoryID, toIndex)
+  }
+
   /** Close a tab without removing its repository or discarding changes. */
   public closeRepositoryTab(repositoryID: number): Promise<void> {
     return this.appStore._closeRepositoryTab(repositoryID)
@@ -392,6 +398,24 @@ export class Dispatcher {
   /** Refresh local changed-file counts for the open repository tabs. */
   public refreshOpenRepositoryTabs(): Promise<void> {
     return this.appStore._refreshOpenRepositoryTabs()
+  }
+
+  /** Replace a root .gitignore rule, or remove it when replacement is null. */
+  public updateGitIgnoreRule(
+    repository: Repository,
+    rule: IGitIgnoreRule,
+    replacement: string | null
+  ): Promise<void> {
+    return this.appStore._updateGitIgnoreRule(repository, rule, replacement)
+  }
+
+  /** Toggle Git's assume-unchanged bit for tracked files. */
+  public setChangesIgnored(
+    repository: Repository,
+    paths: ReadonlyArray<string>,
+    ignored: boolean
+  ): Promise<void> {
+    return this.appStore._setChangesIgnored(repository, paths, ignored)
   }
 
   /** Change the selected section in the repository. */

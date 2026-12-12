@@ -4,6 +4,10 @@ import { AssistedCommitCoordinator } from '../assisted-commit/coordinator'
 import { recordAssistedCommitMetric } from '../assisted-commit/metrics'
 import { createExternalAuthorshipManager } from '../external-authorship'
 import { getStatus } from '../git/status'
+import {
+  getAssumeUnchangedPaths,
+  setAssumeUnchanged,
+} from '../git/update-index'
 import * as Path from 'path'
 import {
   CommitIdentityMode,
@@ -232,6 +236,9 @@ import {
   pull as pullRepo,
   push as pushRepo,
   renameBranch,
+  getGitIgnoreRules,
+  IGitIgnoreRule,
+  updateGitIgnoreRule,
   saveGitIgnore,
   appendIgnoreRule,
   createMergeCommit,
@@ -495,6 +502,7 @@ import { shouldShowWorktreeDropdown } from '../worktree-dropdown'
 import type { Model } from '../copilot/types'
 
 const LastSelectedRepositoryIDKey = 'last-selected-repository-id'
+const OpenRepositoryIDsKey = 'open-repository-ids'
 
 /**
  * Upper bound on how many pull requests we'll resolve (across both sides)
@@ -504,11 +512,9 @@ const LastSelectedRepositoryIDKey = 'last-selected-repository-id'
 const MaxPullRequestLookups = 10
 
 const RecentRepositoriesKey = 'recently-selected-repositories'
-/**
- *  maximum number of repositories shown in the "Recent" repositories group
- *  in the repository switcher dropdown
- */
-const RecentRepositoriesLength = 3
+/** The picker can show a longer history without widening notification scope. */
+const RecentRepositoriesLength = 30
+const RecentRepositoriesForNotifications = 3
 
 const defaultSidebarWidth: number = 250
 const sidebarWidthConfigKey: string = 'sidebar-width'
@@ -2359,7 +2365,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
       repository !== null &&
       !this.openRepositoryIDs.includes(repository.id)
     ) {
-      this.openRepositoryIDs = [...this.openRepositoryIDs, repository.id]
+      this.setOpenRepositoryIDs([...this.openRepositoryIDs, repository.id])
     }
 
     const previouslySelectedRepository = this.selectedRepository
@@ -2395,6 +2401,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
     this.stopBackgroundPruner()
 
     if (repository == null) {
+      if (previouslySelectedRepository instanceof Repository) {
+        this.updateRecentRepositories(previouslySelectedRepository.id, null)
+      }
       return Promise.resolve(null)
     }
 
@@ -2433,6 +2442,29 @@ export class AppStore extends TypedBaseStore<IAppState> {
     )
   }
 
+  private setOpenRepositoryIDs(ids: ReadonlyArray<number>) {
+    this.openRepositoryIDs = ids
+    // A clone in progress has a temporary ID that only exists in this process.
+    const cloning = this.cloningRepositoriesStore.repositories
+    setNumberArray(
+      OpenRepositoryIDsKey,
+      ids.filter(id => !cloning.some(r => r.id === id))
+    )
+  }
+
+  public _moveRepositoryTab(repositoryID: number, toIndex: number) {
+    const fromIndex = this.openRepositoryIDs.indexOf(repositoryID)
+    if (fromIndex === -1 || fromIndex === toIndex) {
+      return
+    }
+
+    const tabs = [...this.openRepositoryIDs]
+    tabs.splice(fromIndex, 1)
+    tabs.splice(toIndex, 0, repositoryID)
+    this.setOpenRepositoryIDs(tabs)
+    this.emitUpdate()
+  }
+
   /** This shouldn't be called directly. See `Dispatcher`. */
   public async _closeRepositoryTab(repositoryID: number): Promise<void> {
     const index = this.openRepositoryIDs.indexOf(repositoryID)
@@ -2440,8 +2472,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
       return
     }
 
-    this.openRepositoryIDs = this.openRepositoryIDs.filter(
-      id => id !== repositoryID
+    this.setOpenRepositoryIDs(
+      this.openRepositoryIDs.filter(id => id !== repositoryID)
     )
     if (this.selectedRepository?.id === repositoryID) {
       const nextID =
@@ -2509,7 +2541,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
   // update the stored list of recently opened repositories
   private updateRecentRepositories(
     previousRepositoryId: number | null,
-    currentRepositoryId: number
+    currentRepositoryId: number | null
   ) {
     // No need to update the recent repositories if the selected repository is
     // the same as the old one (this could happen when the alias of the selected
@@ -2530,8 +2562,12 @@ export class AppStore extends TypedBaseStore<IAppState> {
     )
     setNumberArray(RecentRepositoriesKey, slicedRecentRepositories)
     this.recentRepositories = slicedRecentRepositories
+    const notifyFor = slicedRecentRepositories.slice(
+      0,
+      RecentRepositoriesForNotifications
+    )
     this.notificationsStore.setRecentRepositories(
-      this.repositories.filter(r => this.recentRepositories.includes(r.id))
+      this.repositories.filter(r => notifyFor.includes(r.id))
     )
     this.emitUpdate()
   }
@@ -2794,6 +2830,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
     })
 
     this.accounts = accounts
+    this.recentRepositories = getNumberArray(RecentRepositoriesKey)
     this.setRepositories(repositories)
     this.externalAuthorshipReady = true
     this.requestExternalAuthorshipUpdate()
@@ -3297,13 +3334,30 @@ export class AppStore extends TypedBaseStore<IAppState> {
       ...this.repositories,
       ...this.cloningRepositoriesStore.repositories,
     ]
-    const availableIDs = new Set(repositories.map(r => r.id))
-    this.openRepositoryIDs = this.openRepositoryIDs.filter(id =>
-      availableIDs.has(id)
-    )
     const selectedRepository = this.selectedRepository
     let newSelectedRepository: Repository | CloningRepository | null =
       this.selectedRepository
+
+    if (!this.hasInitializedRepositoryTabs && this.repositories.length > 0) {
+      this.hasInitializedRepositoryTabs = true
+      const lastSelectedID = getNumber(LastSelectedRepositoryIDKey)
+      const lastSelected = this.repositories.find(r => r.id === lastSelectedID)
+      // An explicitly empty tab list must stay empty on the next launch.
+      if (localStorage.getItem(OpenRepositoryIDsKey) !== null) {
+        this.openRepositoryIDs = getNumberArray(OpenRepositoryIDsKey)
+        if (lastSelected && this.openRepositoryIDs.includes(lastSelected.id)) {
+          newSelectedRepository = lastSelected
+        }
+      } else {
+        newSelectedRepository = lastSelected ?? this.repositories[0]
+      }
+    }
+
+    const availableIDs = new Set(repositories.map(r => r.id))
+    const remaining = this.openRepositoryIDs.filter(id => availableIDs.has(id))
+    if (remaining.length !== this.openRepositoryIDs.length) {
+      this.setOpenRepositoryIDs(remaining)
+    }
     if (selectedRepository) {
       const r =
         repositories.find(
@@ -3318,22 +3372,6 @@ export class AppStore extends TypedBaseStore<IAppState> {
     if (newSelectedRepository === null && this.openRepositoryIDs.length > 0) {
       newSelectedRepository =
         repositories.find(r => r.id === this.openRepositoryIDs[0]) ?? null
-    }
-
-    if (
-      newSelectedRepository === null &&
-      this.repositories.length > 0 &&
-      !this.hasInitializedRepositoryTabs
-    ) {
-      const lastSelectedID = getNumber(LastSelectedRepositoryIDKey, 0)
-      if (lastSelectedID > 0) {
-        newSelectedRepository =
-          this.repositories.find(r => r.id === lastSelectedID) || null
-      }
-
-      if (!newSelectedRepository) {
-        newSelectedRepository = this.repositories[0]
-      }
     }
 
     const repositoryChanged =
@@ -3376,6 +3414,29 @@ export class AppStore extends TypedBaseStore<IAppState> {
     repository: Repository,
     status: IStatusResult
   ): Promise<void> {
+    const [ignoredPaths, gitIgnoreRules] = await Promise.all([
+      this.gitStoreCache
+        .get(repository)
+        .performFailableOperation(() => getAssumeUnchangedPaths(repository)),
+      getGitIgnoreRules(repository).catch(error => {
+        log.warn('Could not read the root .gitignore', error)
+        return []
+      }),
+    ])
+    this.repositoryStateCache.update(repository, state => {
+      const paths = ignoredPaths ?? state.ignoredPaths
+      return {
+        ignoredPaths: paths,
+        gitIgnoreRules,
+        selectedSection:
+          state.selectedSection === RepositorySectionTab.Ignored &&
+          paths.length === 0 &&
+          gitIgnoreRules.length === 0
+            ? RepositorySectionTab.Changes
+            : state.selectedSection,
+      }
+    })
+
     this.repositoryStateCache.updateChangesState(repository, state => ({
       conflictState: updateConflictState(state, status, this.statsStore),
     }))
@@ -3761,7 +3822,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
     if (selectedSection === RepositorySectionTab.History) {
       await this.refreshHistorySection(repository)
-    } else if (selectedSection === RepositorySectionTab.Changes) {
+    } else {
       await this.refreshChangesSection(repository, {
         includingStatus: true,
         clearPartialState: false,
@@ -4338,6 +4399,22 @@ export class AppStore extends TypedBaseStore<IAppState> {
     }
   }
 
+  public async _setChangesIgnored(
+    repository: Repository,
+    paths: ReadonlyArray<string>,
+    ignored: boolean
+  ): Promise<void> {
+    await this.withAssistedCommitMutationResources(repository, async () => {
+      await this.gitStoreCache
+        .get(repository)
+        .performFailableOperation(() =>
+          setAssumeUnchanged(repository, paths, ignored)
+        )
+      await this._loadStatus(repository)
+      this.updateMenuLabelsForSelectedRepository()
+    })
+  }
+
   /** This shouldn't be called directly. See `Dispatcher`. */
   public async _changeFileIncluded(
     repository: Repository,
@@ -4606,13 +4683,11 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
     if (section === RepositorySectionTab.History) {
       refreshSectionPromise = this.refreshHistorySection(repository)
-    } else if (section === RepositorySectionTab.Changes) {
+    } else {
       refreshSectionPromise = this.refreshChangesSection(repository, {
         includingStatus: false,
         clearPartialState: false,
       })
-    } else {
-      return assertNever(section, `Unknown section: ${section}`)
     }
 
     await Promise.all([
@@ -9637,6 +9712,17 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
   public _recordLaunchStats(stats: ILaunchStats): Promise<void> {
     return this.statsStore.recordLaunchStats(stats)
+  }
+
+  public async _updateGitIgnoreRule(
+    repository: Repository,
+    rule: IGitIgnoreRule,
+    replacement: string | null
+  ): Promise<void> {
+    await this.withAssistedCommitMutationResources(repository, async () => {
+      await updateGitIgnoreRule(repository, rule, replacement)
+      await this._loadStatus(repository)
+    })
   }
 
   public async _appendIgnoreRule(

@@ -727,6 +727,16 @@ export class FilterChangesList extends React.Component<
     const items: IMenuItem[] = [
       this.getDiscardChangesMenuItem(paths),
       { type: 'separator' },
+      {
+        label: __DARWIN__ ? 'Ignore Changes' : 'Ignore changes',
+        enabled: selectedFiles.every(f => f.canIgnoreChanges),
+        action: () =>
+          this.props.dispatcher.setChangesIgnored(
+            this.props.repository,
+            paths,
+            true
+          ),
+      },
     ]
     if (paths.length === 1) {
       const enabled = Path.basename(path) !== GitIgnoreFileName

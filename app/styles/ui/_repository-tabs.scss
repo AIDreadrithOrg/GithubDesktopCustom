@@ -22,6 +22,28 @@
     background: var(--tab-bar-hover-background-color);
   }
 
+  &.drop-before,
+  &.drop-after {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      width: 3px;
+      background: var(--tab-bar-active-color);
+      pointer-events: none;
+    }
+  }
+
+  &.drop-after::after {
+    right: 0;
+  }
+
+  &.drop-before::after {
+    left: 0;
+  }
+
   button {
     display: flex;
     align-items: center;

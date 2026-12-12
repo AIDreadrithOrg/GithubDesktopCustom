@@ -64,8 +64,6 @@ export interface IRepositoryListItem extends IFilterListItem {
   readonly changedFilesCount: number
 }
 
-const recentRepositoriesThreshold = 7
-
 const getHostForRepository = (repo: RepositoryWithGitHubRepository) =>
   new URL(getHTMLURL(repo.gitHubRepository.endpoint)).host
 
@@ -129,8 +127,9 @@ export function groupRepositories(
   recentRepositories: ReadonlyArray<number>,
   accounts: ReadonlyArray<IAccountIdentity> = []
 ): ReadonlyArray<IFilterListGroup<IRepositoryListItem, RepositoryListGroup>> {
-  const includeRecentGroup = repositories.length > recentRepositoriesThreshold
-  const recentSet = includeRecentGroup ? new Set(recentRepositories) : undefined
+  const recentOrder = new Map(
+    recentRepositories.map((id, index) => [id, index])
+  )
   const groups = new Map<string, RepoGroupItem>()
   const multiAccountEndpoints = getMultiAccountEndpoints(repositories, accounts)
 
@@ -146,7 +145,7 @@ export function groupRepositories(
   }
 
   for (const repo of repositories) {
-    if (recentSet?.has(repo.id) && repo instanceof Repository) {
+    if (recentOrder.has(repo.id) && repo instanceof Repository) {
       addToGroup({ kind: 'recent' }, repo)
     }
 
@@ -165,7 +164,8 @@ export function groupRepositories(
         group,
         repos,
         localRepositoryStateLookup,
-        groups
+        groups,
+        recentOrder
       ),
     }))
 }
@@ -179,7 +179,8 @@ const toSortedListItems = (
   group: RepositoryListGroup,
   repositories: ReadonlyArray<Repositoryish>,
   localRepositoryStateLookup: ReadonlyMap<number, ILocalRepositoryState>,
-  groups: Map<string, RepoGroupItem>
+  groups: Map<string, RepoGroupItem>,
+  recentOrder: ReadonlyMap<number, number>
 ): IRepositoryListItem[] => {
   const groupNames = new Map<string, number>()
   const allNames = new Map<string, number>()
@@ -222,6 +223,8 @@ const toSortedListItems = (
       }
     })
     .sort(({ repository: x }, { repository: y }) =>
-      caseInsensitiveCompare(getDisplayTitle(x), getDisplayTitle(y))
+      group.kind === 'recent'
+        ? (recentOrder.get(x.id) ?? 0) - (recentOrder.get(y.id) ?? 0)
+        : caseInsensitiveCompare(getDisplayTitle(x), getDisplayTitle(y))
     )
 }
