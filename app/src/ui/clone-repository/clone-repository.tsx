@@ -6,7 +6,6 @@ import {
   Account,
   IAccountIdentity,
   isDotComAccount,
-  isEnterpriseAccount,
   isSameAccount,
 } from '../../models/account'
 import { FoldoutType } from '../../lib/app-state'
@@ -48,7 +47,7 @@ interface ICloneRepositoryProps {
 
   readonly accounts: ReadonlyArray<Account>
 
-  /** The initial URL or `owner/name` shortcut to use. */
+  /** The repository chosen on the welcome screen, or a URL or shortcut to enter. */
   readonly initialURL: string | null
 
   /** The currently select tab. */
@@ -170,6 +169,15 @@ interface ICloneRequest {
   readonly account: Account | null
 }
 
+/** Use the last account picked for cloning, or the first in the picker. */
+export const getSelectedCloneAccount = memoizeOne(
+  (accounts: ReadonlyArray<Account>, selected: IAccountIdentity | null) =>
+    accounts.find(account => isSameAccount(account, selected)) ??
+    accounts.find(isDotComAccount) ??
+    groupAccountsByHost(accounts).at(0)?.[1].at(0) ??
+    null
+)
+
 /** The component for cloning a repository. */
 export class CloneRepository extends React.Component<
   ICloneRepositoryProps,
@@ -190,16 +198,6 @@ export class CloneRepository extends React.Component<
     }
   )
 
-  /** The signed-in accounts in the order the account picker lists them. */
-  private getAccountsInPickerOrder = memoizeOne(
-    (accounts: ReadonlyArray<Account>) => [
-      ...accounts.filter(isDotComAccount),
-      ...groupAccountsByHost(accounts.filter(isEnterpriseAccount)).flatMap(
-        ([, hostAccounts]) => hostAccounts
-      ),
-    ]
-  )
-
   private mounted = false
 
   /**
@@ -211,31 +209,41 @@ export class CloneRepository extends React.Component<
   public constructor(props: ICloneRepositoryProps) {
     super(props)
 
-    const defaultDirectory = null
+    this.gitHubTabAccount = this.getSelectedAccount()
+    const { initialURL, selectedTab, apiRepositories } = props
+    // Only preselect a repository listed for the account used to open this tab.
+    const selectedItem =
+      selectedTab === CloneRepositoryTab.GitHub &&
+      initialURL !== null &&
+      this.gitHubTabAccount !== null
+        ? apiRepositories
+            .get(this.gitHubTabAccount)
+            ?.repositories.find(repo => repo.clone_url === initialURL) ?? null
+        : null
 
-    const initialBaseTabState: IBaseTabState = {
+    const initialBaseTabState = {
       error: null,
       lastParsedIdentifier: null,
-      path: defaultDirectory,
-      url: this.props.initialURL || '',
+      path: null,
     }
 
     this.state = {
-      initialPath: defaultDirectory,
+      initialPath: null,
       loading: false,
       gitHubTabState: {
         kind: 'gitHubTabState',
         filterText: '',
-        selectedItem: null,
+        selectedItem,
+        url: selectedItem?.clone_url ?? '',
         ...initialBaseTabState,
       },
       urlTabState: {
         kind: 'urlTabState',
+        url: selectedTab === CloneRepositoryTab.Generic ? initialURL ?? '' : '',
         ...initialBaseTabState,
       },
     }
 
-    this.gitHubTabAccount = this.getSelectedAccount()
     this.initializePath()
   }
 
@@ -267,11 +275,6 @@ export class CloneRepository extends React.Component<
 
   public componentDidMount() {
     this.mounted = true
-    const initialURL = this.props.initialURL
-    if (initialURL) {
-      this.updateUrl(initialURL)
-    }
-
     this.checkIsTopMostDialog(this.props.isTopMost)
   }
 
@@ -428,6 +431,8 @@ export class CloneRepository extends React.Component<
             onFilterTextChanged={this.onFilterTextChanged}
             onItemClicked={this.onItemClicked}
             onSelectedAccountChanged={this.onSelectedAccountChanged}
+            onDotComSignIn={this.signInDotCom}
+            onEnterpriseSignIn={this.signInEnterprise}
           />
         )
       }
@@ -480,18 +485,10 @@ export class CloneRepository extends React.Component<
     }
   }
 
-  /**
-   * The account to browse and clone with in the GitHub tab: the account last
-   * picked while it's still signed in, otherwise the first account in picker
-   * order. Null when no account is signed in.
-   */
   private getSelectedAccount(): Account | null {
-    const accounts = this.getAccountsInPickerOrder(this.props.accounts)
-    const { selectedAccount } = this.props
-    return (
-      accounts.find(a => isSameAccount(a, selectedAccount)) ??
-      accounts.at(0) ??
-      null
+    return getSelectedCloneAccount(
+      this.props.accounts,
+      this.props.selectedAccount
     )
   }
 

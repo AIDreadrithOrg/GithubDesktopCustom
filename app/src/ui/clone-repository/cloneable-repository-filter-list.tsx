@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Account } from '../../models/account'
+import { Account, accountEquals } from '../../models/account'
 import { IFilterListGroup } from '../lib/filter-list'
 import { IAPIRepository } from '../../lib/api'
 import {
@@ -146,8 +146,9 @@ export class CloneableRepositoryFilterList extends React.PureComponent<ICloneabl
 
   public componentDidUpdate(prevProps: ICloneableRepositoryFilterListProps) {
     if (
-      prevProps.repositories !== this.props.repositories &&
-      this.props.repositories === null
+      this.props.repositories === null &&
+      (prevProps.repositories !== null ||
+        !accountEquals(prevProps.account, this.props.account))
     ) {
       this.refreshRepositories()
     }

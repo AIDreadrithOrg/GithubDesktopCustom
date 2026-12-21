@@ -8,7 +8,7 @@ import {
   WelcomeLeftBottomImageUri,
 } from '../welcome/welcome'
 import { IAccountRepositories } from '../../lib/stores/api-repositories-store'
-import { Account, accountEquals } from '../../models/account'
+import { Account } from '../../models/account'
 import { CloneableRepositoryFilterList } from '../clone-repository/cloneable-repository-filter-list'
 import { IAPIRepository } from '../../lib/api'
 import { ClickSource } from '../lib/list'
@@ -34,6 +34,8 @@ interface INoRepositoriesProps {
   readonly tutorialPaused: boolean
 
   readonly accounts: ReadonlyArray<Account>
+  readonly selectedAccount: Account | null
+  readonly onSelectedAccountChanged: (account: Account) => void
 
   /**
    * A map keyed on a user account (GitHub.com or GitHub Enterprise)
@@ -58,7 +60,6 @@ interface INoRepositoriesProps {
   readonly onRefreshRepositories: (account: Account) => void
 }
 interface INoRepositoriesState {
-  readonly selectedAccount: Account | undefined
   /**
    * The currently selected repository (if any)
    */
@@ -77,16 +78,11 @@ export class NoRepositoriesView extends React.Component<
   INoRepositoriesProps,
   INoRepositoriesState
 > {
-  private get selectedAccount() {
-    return this.state.selectedAccount ?? this.props.accounts.at(0)
-  }
-
   public constructor(props: INoRepositoriesProps) {
     super(props)
 
     this.state = {
       selectedRepository: null,
-      selectedAccount: props.accounts.at(0),
       filterText: '',
     }
   }
@@ -120,48 +116,12 @@ export class NoRepositoriesView extends React.Component<
     )
   }
 
-  public componentDidMount() {
-    if (this.state.selectedAccount) {
-      this.ensureRepositoriesForAccount(this.state.selectedAccount)
-    }
-  }
-
-  public componentDidUpdate(
-    prevProps: INoRepositoriesProps,
-    prevState: INoRepositoriesState
-  ) {
-    if (prevProps.accounts !== this.props.accounts) {
-      const currentlySelectedAccount = this.state.selectedAccount
-      const newSelectedAccount =
-        (currentlySelectedAccount
-          ? this.props.accounts.find(a =>
-              accountEquals(a, currentlySelectedAccount)
-            )
-          : undefined) ?? this.props.accounts.at(0)
-
-      if (currentlySelectedAccount !== newSelectedAccount) {
-        this.setState({ selectedAccount: newSelectedAccount })
-        this.ensureRepositoriesForAccount(this.state.selectedAccount)
-      }
-    }
-  }
-
-  private ensureRepositoriesForAccount(account: Account | undefined) {
-    if (account) {
-      const accountState = this.props.apiRepositories.get(account)
-
-      if (accountState === undefined) {
-        this.props.onRefreshRepositories(account)
-      }
-    }
-  }
-
   private isUserSignedIn() {
     return this.props.accounts.length > 0
   }
 
   private renderRepositoryList() {
-    const account = this.selectedAccount
+    const account = this.props.selectedAccount
 
     if (!account) {
       // not signed in to any accounts
@@ -172,31 +132,17 @@ export class NoRepositoriesView extends React.Component<
 
     return (
       <div className="content-pane repository-list">
-        {this.renderAccountPicker()}
+        {this.props.accounts.length > 1 && (
+          <AccountPicker
+            accounts={this.props.accounts}
+            selectedAccount={account}
+            onSelectedAccountChanged={this.props.onSelectedAccountChanged}
+            groupByHost={true}
+          />
+        )}
         {this.renderAccountRepositoryList(account, accountState)}
       </div>
     )
-  }
-
-  private renderAccountPicker() {
-    const { accounts } = this.props
-    const selectedAccount = this.selectedAccount
-    if (accounts.length < 2 || !selectedAccount) {
-      return null
-    }
-
-    return (
-      <AccountPicker
-        accounts={accounts}
-        selectedAccount={selectedAccount}
-        onSelectedAccountChanged={this.onSelectedAccountChanged}
-      />
-    )
-  }
-
-  private onSelectedAccountChanged = (selectedAccount: Account) => {
-    this.setState({ selectedAccount })
-    this.ensureRepositoriesForAccount(selectedAccount)
   }
 
   private renderAccountRepositoryList(
@@ -256,10 +202,9 @@ export class NoRepositoriesView extends React.Component<
   }
 
   private onCloneSelectedRepository = () => {
-    const selectedItem = this.state.selectedRepository
-
-    if (selectedItem !== null) {
-      this.props.onClone(selectedItem.clone_url)
+    const { selectedRepository } = this.state
+    if (selectedRepository !== null) {
+      this.props.onClone(selectedRepository.clone_url)
     }
   }
 
@@ -271,10 +216,6 @@ export class NoRepositoriesView extends React.Component<
     this.setState({ filterText })
   }
 
-  // Note: this wrapper is necessary in order to ensure
-  // `onClone` does not get passed a click event
-  // and accidentally interpret that as a url
-  // See https://github.com/desktop/desktop/issues/8394
   private onShowClone = () => this.props.onClone()
 
   private renderButtonGroupButton(

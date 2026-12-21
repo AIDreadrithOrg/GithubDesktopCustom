@@ -1,7 +1,8 @@
 # Local development setup
 
-Use Node from `.node-version` / `.nvmrc` and npm 11.17.0 or newer. Python 3 and a
-native compiler toolchain are required for native modules.
+Use an installed Node version compatible with `package.json` and npm 11.17.0
+or newer. Prefer the version in `.node-version` / `.nvmrc` if already installed.
+Python 3 and a native compiler toolchain are required for native modules.
 
 Platform prerequisites:
 
@@ -10,7 +11,8 @@ Platform prerequisites:
 - [Linux](setup-linux.md)
 - [ARM64](building-arm64.md)
 
-From the existing repository checkout:
+Run these commands from the repository root. Skip `npm ci` if the locked
+dependencies are already installed.
 
 ```sh
 npm ci

@@ -65,9 +65,24 @@ dialog.clone-repository {
     .account-picker-row {
       margin: 0 var(--spacing-double);
       padding-bottom: var(--spacing);
+      align-items: center;
 
-      .popover-dropdown-component {
-        width: 100%;
+      .current-account,
+      .account-picker {
+        flex: 1;
+      }
+
+      .current-account,
+      .account-picker .button-content .account {
+        @include ellipsis;
+      }
+
+      .account-picker .button-content {
+        min-width: 0;
+      }
+
+      .add-account-button {
+        flex-shrink: 0;
       }
     }
   }

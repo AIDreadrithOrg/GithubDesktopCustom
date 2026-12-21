@@ -22,8 +22,10 @@ and the manual upstream update steps.
 
 ## Local workflow
 
-Use the Node version in `.node-version` / `.nvmrc` and npm 11.17.0 or newer.
+Use an installed Node version compatible with `package.json` and npm 11.17.0
+or newer. The release workflow uses the version pinned in `.node-version`.
 Platform prerequisites are described in [setup](docs/contributing/setup.md).
+Skip `npm ci` if the locked dependencies are already installed.
 
 ```sh
 npm ci
@@ -44,6 +46,11 @@ Local macOS bundles use ad-hoc signing.
 On Windows, builds package the replacement before closing and reopening the
 running copy from that build folder. Other installations and build variants
 stay open.
+
+To clone from another account, open **File > Clone repository > GitHub** and
+choose **Add account**. Pick GitHub.com or GitHub Enterprise and sign in through
+your browser. Use the account picker to switch repository lists. Desktop remembers
+the selected account for that clone and subsequent HTTPS operations.
 
 Repository tabs open below the toolbar. Selecting a repository opens or focuses
 its tab, each tab shows its uncommitted-file count, and the x closes the tab

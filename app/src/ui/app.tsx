@@ -37,7 +37,7 @@ import {
 import { Branch } from '../models/branch'
 import { PreferencesTab } from '../models/preferences'
 import { findItemByAccessKey, itemIsSelectable } from '../models/app-menu'
-import { Account, isDotComAccount } from '../models/account'
+import { Account, getAccountKey, isDotComAccount } from '../models/account'
 import { TipState } from '../models/tip'
 import { CloneRepositoryTab } from '../models/clone-repository-tab'
 import { CloningRepository } from '../models/cloning-repository'
@@ -88,7 +88,7 @@ import { ManageAccountRepositoriesDialog } from './repository-account/manage-acc
 import { AppError } from './app-error'
 import { MissingRepository } from './missing-repository'
 import { AddExistingRepository, CreateRepository } from './add-repository'
-import { CloneRepository } from './clone-repository'
+import { CloneRepository, getSelectedCloneAccount } from './clone-repository'
 import { CreateBranch } from './create-branch'
 import { SignIn } from './sign-in'
 import { InstallGit } from './install-git'
@@ -841,18 +841,15 @@ export class App extends React.Component<IAppProps, IAppState> {
   }
 
   private showCloneRepo = (cloneUrl?: string) => {
-    let initialURL: string | null = null
-
     if (cloneUrl !== undefined) {
       this.props.dispatcher.changeCloneRepositoriesTab(
-        CloneRepositoryTab.Generic
+        CloneRepositoryTab.GitHub
       )
-      initialURL = cloneUrl
     }
 
     return this.props.dispatcher.showPopup({
       type: PopupType.CloneRepository,
-      initialURL,
+      initialURL: cloneUrl ?? null,
     })
   }
 
@@ -3253,6 +3250,10 @@ export class App extends React.Component<IAppProps, IAppState> {
     this.props.dispatcher.changeCloneRepositoriesTab(tab)
   }
 
+  private onCloneAccountSelected = (account: Account) => {
+    this.props.dispatcher.changeCloneRepositoriesAccount(account)
+  }
+
   private onRefreshRepositories = (account: Account) => {
     this.props.dispatcher.refreshApiRepositories(account)
   }
@@ -4036,9 +4037,17 @@ export class App extends React.Component<IAppProps, IAppState> {
     const { accounts } = this.state
 
     if (this.inNoRepositoriesViewState()) {
+      const account = getSelectedCloneAccount(
+        accounts,
+        this.state.selectedCloneAccount
+      )
       return (
         <NoRepositoriesView
+          // Reset the filter and selected repository when the account changes.
+          key={account && getAccountKey(account)}
           accounts={accounts}
+          selectedAccount={account}
+          onSelectedAccountChanged={this.onCloneAccountSelected}
           onCreate={this.showCreateRepository}
           onClone={this.showCloneRepo}
           onAdd={this.showAddLocalRepo}

@@ -15,9 +15,11 @@ downloads, installation IPC, or update/restart buttons.
 
 ## Development
 
-- Use the Node version in `.node-version` / `.nvmrc` and npm 11.17.0 or newer.
-- Install locked dependencies with `npm ci`; update manifests and locks together
-  only for intentional dependency changes.
+- Use an installed Node version compatible with `package.json` and npm 11.17.0
+  or newer. Prefer the version in `.node-version` / `.nvmrc` when available.
+  Do not download Node or request approval to install it just to match the pin.
+- Reuse installed dependencies. For a fresh checkout, install locked dependencies
+  with `npm ci`. Update manifests and locks together only for intentional changes.
 - Build with `npm run build:dev`, then run `npm start`. Rebuild and restart after
   main-process changes; renderer changes use the development server.
 - See [README.md](README.md) for the short workflow and [docs](docs/README.md) for

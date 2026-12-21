@@ -3,6 +3,7 @@ import { Account, isDotComAccount } from '../../models/account'
 import { IAvatarUser } from '../../models/avatar'
 import { lookupPreferredEmail } from '../../lib/email'
 import { getHTMLURL } from '../../lib/api'
+import { AddAccountButton } from '../add-account-button'
 import { Button } from '../lib/button'
 import { DialogContent, DialogPreferredFocusClassName } from '../dialog'
 import { Avatar } from '../lib/avatar'
@@ -56,19 +57,15 @@ export class Accounts extends React.Component<IAccountsProps, {}> {
           <div className="accounts-header-text">
             <h2 id="accounts-heading">Accounts</h2>
             <p className="accounts-description">
-              Sign in to GitHub.com or GitHub Enterprise to access your
-              repositories.
+              You can sign in to multiple accounts on GitHub.com or GitHub
+              Enterprise and choose which one to use when cloning.
             </p>
           </div>
-          <Button
-            className={`add-account-button ${DialogPreferredFocusClassName}`}
-            onClick={this.showAddAccountMenu}
-            ariaHaspopup="menu"
-          >
-            <Octicon symbol={octicons.plus} />
-            {__DARWIN__ ? 'Add Account' : 'Add account'}
-            <Octicon symbol={octicons.triangleDown} />
-          </Button>
+          <AddAccountButton
+            className={DialogPreferredFocusClassName}
+            onDotComSignIn={this.props.onDotComSignIn}
+            onEnterpriseSignIn={this.props.onEnterpriseSignIn}
+          />
         </div>
         {accounts.length === 0 ? (
           <div className="accounts-list accounts-empty">
@@ -119,20 +116,6 @@ export class Accounts extends React.Component<IAccountsProps, {}> {
         </Button>
       </li>
     )
-  }
-
-  private showAddAccountMenu = () => {
-    const items: ReadonlyArray<IMenuItem> = [
-      {
-        label: 'GitHub.com',
-        action: () => this.props.onDotComSignIn(),
-      },
-      {
-        label: 'GitHub Enterprise',
-        action: () => this.props.onEnterpriseSignIn(),
-      },
-    ]
-    showContextualMenu(items)
   }
 
   private showAccountMenu = (account: Account) => {
