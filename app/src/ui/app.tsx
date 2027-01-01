@@ -342,7 +342,7 @@ export class App extends React.Component<IAppProps, IAppState> {
       }
       this.props.dispatcher.setUpdateBannerVisibility(
         __RELEASE_CHANNEL__ !== 'development' &&
-          status === UpdateStatus.UpdateAvailable
+          updateStore.shouldShowUpdateBanner
       )
       this.props.dispatcher.setUpdateShowCaseVisibility(false)
     })
@@ -1533,8 +1533,12 @@ export class App extends React.Component<IAppProps, IAppState> {
     )
   }
 
-  private onUpdateAvailableDismissed = () =>
+  private onUpdateAvailableDismissed = (versionToDismiss?: string) => {
+    if (versionToDismiss !== undefined) {
+      updateStore.dismissVersion(versionToDismiss)
+    }
     this.props.dispatcher.setUpdateBannerVisibility(false)
+  }
 
   private allPopupContent(): JSX.Element | null {
     const { allPopups } = this.state

@@ -7,6 +7,7 @@ interface IBannerProps {
   readonly id?: string
   readonly timeout?: number
   readonly dismissable?: boolean
+  readonly hasDismissalMenu?: boolean
   readonly className?: string
   readonly onDismissed: () => void
 }
@@ -31,7 +32,7 @@ export class Banner extends React.Component<IBannerProps, {}> {
   }
 
   private renderCloseButton() {
-    const { dismissable, onDismissed } = this.props
+    const { dismissable, hasDismissalMenu, onDismissed } = this.props
 
     if (dismissable === false) {
       return null
@@ -39,7 +40,11 @@ export class Banner extends React.Component<IBannerProps, {}> {
 
     return (
       <div className="close">
-        <button onClick={onDismissed} aria-label="Dismiss this message">
+        <button
+          onClick={onDismissed}
+          aria-label="Dismiss this message"
+          aria-haspopup={hasDismissalMenu ? 'menu' : undefined}
+        >
           <Octicon symbol={octicons.x} />
         </button>
       </div>

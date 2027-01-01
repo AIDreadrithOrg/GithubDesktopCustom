@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import * as React from 'react'
 import { ipcRenderer } from 'electron'
+import type { ISerializableMenuItem } from '../../../src/lib/menu-item'
 import { About } from '../../../src/ui/about/about'
 import { UpdateAvailable } from '../../../src/ui/banners/update-available'
 import { ReleaseNotes } from '../../../src/ui/release-notes/release-notes-dialog'
@@ -9,7 +10,7 @@ import { UpdateStatus, IUpdateState } from '../../../src/ui/lib/update-store'
 import type { Dispatcher } from '../../../src/ui/dispatcher'
 import { PopupType } from '../../../src/models/popup'
 import { ReleaseSummary } from '../../../src/models/release-notes'
-import { fireEvent, render, screen } from '../../helpers/ui/render'
+import { fireEvent, render, screen, waitFor } from '../../helpers/ui/render'
 
 const release: ReleaseSummary = {
   latestVersion: '99.0.0',
@@ -103,6 +104,43 @@ describe('upstream notification controls', () => {
         .getAttribute('aria-disabled'),
       'true'
     )
+    assertNoInstallationButtons()
+  })
+
+  it('lets the user dismiss temporarily or skip only the advertised version', async t => {
+    const dismissed: Array<string | undefined> = []
+    let choice: number[] | null = null
+    t.mock.method(
+      ipcRenderer,
+      'invoke',
+      async (channel: string, items: ReadonlyArray<ISerializableMenuItem>) => {
+        assert.equal(channel, 'show-contextual-menu')
+        assert.deepEqual(
+          items.map(item => item.label),
+          ['Dismiss for now', 'Don’t show again for 99.0.0']
+        )
+        return choice
+      }
+    )
+    render(
+      <UpdateAvailable
+        dispatcher={{} as Dispatcher}
+        newReleases={[release]}
+        isUpdateShowcaseVisible={false}
+        emoji={new Map()}
+        onDismissed={version => dismissed.push(version)}
+        prioritizeUpdate={false}
+      />
+    )
+    const close = screen.getByRole('button', { name: 'Dismiss this message' })
+    assert.equal(close.getAttribute('aria-haspopup'), 'menu')
+    fireEvent.click(close)
+    choice = [0]
+    fireEvent.click(close)
+    await waitFor(() => assert.deepEqual(dismissed, [undefined]))
+    choice = [1]
+    fireEvent.click(close)
+    await waitFor(() => assert.deepEqual(dismissed, [undefined, '99.0.0']))
     assertNoInstallationButtons()
   })
 

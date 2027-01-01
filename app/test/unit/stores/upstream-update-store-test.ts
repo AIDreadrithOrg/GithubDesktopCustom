@@ -26,6 +26,7 @@ describe('notification-only update store', () => {
 
   beforeEach(() => {
     localStorage.removeItem('last-successful-update-check')
+    localStorage.removeItem('dismissed-upstream-update-version')
     readReleases = async () => [
       {
         name: 'Next upstream version',
@@ -51,6 +52,32 @@ describe('notification-only update store', () => {
     assert.equal(store.state.isX64ToARM64ImmediateAutoUpdate, false)
     assert.equal('quitAndInstallUpdate' in store, false)
     assert.equal(await store.isUpdateShowcase(), false)
+  })
+
+  it('remembers a dismissed version across launches and announces the next release', async () => {
+    const store = new Store()
+    await store.checkForUpdates(true)
+    assert.equal(store.shouldShowUpdateBanner, true)
+    store.dismissVersion('99.0.0')
+    assert.equal(store.shouldShowUpdateBanner, false)
+
+    const reopened = new Store()
+    await reopened.checkForUpdates(true)
+    assert.equal(reopened.shouldShowUpdateBanner, false)
+    await reopened.checkForUpdates(false)
+    assert.equal(reopened.shouldShowUpdateBanner, false)
+    assert.equal(reopened.state.status, Status.UpdateAvailable)
+    assert.equal(reopened.state.newReleases?.[0].latestVersion, '99.0.0')
+
+    const releases = await readReleases()
+    assert.ok(releases)
+    readReleases = async () => [
+      ...releases,
+      { ...releases[0], version: '99.0.1' },
+    ]
+    await reopened.checkForUpdates(true)
+    assert.equal(reopened.state.newReleases?.[0].latestVersion, '99.0.1')
+    assert.equal(reopened.shouldShowUpdateBanner, true)
   })
 
   it('reports no newer release without an installable package or restart action', async () => {

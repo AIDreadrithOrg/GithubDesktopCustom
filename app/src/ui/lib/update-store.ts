@@ -7,6 +7,7 @@ import { setNumber, getNumber } from '../../lib/local-storage'
 import { getVersion } from './app-proxy'
 
 const lastSuccessfulCheckKey = 'last-successful-update-check'
+const dismissedVersionKey = 'dismissed-upstream-update-version'
 export const lastShowCaseVersionSeen = 'version-of-last-showcase'
 
 export enum UpdateStatus {
@@ -58,6 +59,20 @@ export class UpdateStore {
 
   public get prioritizeUpdateInfoUrl() {
     return this._prioritizeUpdateInfoUrl
+  }
+
+  /** A dismissed release is still available in About and in the release notes. */
+  public get shouldShowUpdateBanner() {
+    const version = this.newReleases?.[0]?.latestVersion
+    return (
+      this.status === UpdateStatus.UpdateAvailable &&
+      version !== undefined &&
+      version !== localStorage.getItem(dismissedVersionKey)
+    )
+  }
+
+  public dismissVersion(version: string) {
+    localStorage.setItem(dismissedVersionKey, version)
   }
 
   /** Subscribe to notification state changes. */

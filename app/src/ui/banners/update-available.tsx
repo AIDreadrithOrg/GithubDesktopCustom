@@ -6,6 +6,7 @@ import { Octicon } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
 import { PopupType } from '../../models/popup'
 import { shell } from '../../lib/app-shell'
+import { showContextualMenu } from '../../lib/menu-item'
 
 import { ReleaseSummary } from '../../models/release-notes'
 import { Banner } from './banner'
@@ -18,7 +19,7 @@ interface IUpdateAvailableProps {
   readonly newReleases: ReadonlyArray<ReleaseSummary> | null
   readonly isUpdateShowcaseVisible: boolean
   readonly emoji: Map<string, Emoji>
-  readonly onDismissed: () => void
+  readonly onDismissed: (versionToDismiss?: string) => void
   readonly prioritizeUpdate: boolean
 }
 
@@ -33,6 +34,10 @@ export class UpdateAvailable extends React.Component<IUpdateAvailableProps> {
         id="update-available"
         className={this.props.prioritizeUpdate ? 'priority' : undefined}
         dismissable={!this.props.prioritizeUpdate}
+        hasDismissalMenu={
+          !this.props.isUpdateShowcaseVisible &&
+          this.props.newReleases?.[0] !== undefined
+        }
         onDismissed={this.onDismissed}
       >
         {this.renderIcon()}
@@ -46,7 +51,18 @@ export class UpdateAvailable extends React.Component<IUpdateAvailableProps> {
       return this.dismissUpdateShowCaseVisibility()
     }
 
-    this.props.onDismissed()
+    const version = this.props.newReleases?.[0]?.latestVersion
+    if (version === undefined) {
+      return this.props.onDismissed()
+    }
+
+    showContextualMenu([
+      { label: 'Dismiss for now', action: () => this.props.onDismissed() },
+      {
+        label: `Don’t show again for ${version}`,
+        action: () => this.props.onDismissed(version),
+      },
+    ])
   }
 
   private renderIcon() {

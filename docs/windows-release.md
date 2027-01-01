@@ -32,11 +32,15 @@ migrate its data. Extract later custom releases into a clean folder and update
 your shortcut after closing the running app. Repository working folders remain
 where they are.
 
-The original installation still has its own updater. The custom executable
-disables native updating: it only reads upstream changelog metadata, not update
-packages. A notice and release notes appear when a newer stable upstream version
-exists. **Check for upstream updates** in About performs the same metadata check.
-There are no install, update-now, or restart-to-update controls.
+The original installation still has its own updater. The custom app reads the
+upstream changelog to show notifications and release notes. It never downloads
+or installs updates.
+
+Click **×** on an update notice and choose **Dismiss for now** to hide it until
+the next check. Choose **Don’t show again for [version]** to hide that release
+across restarts. You’ll still get a notice for the next stable release.
+**Check for upstream updates** in About reports available updates even if
+you’ve dismissed the notice.
 
 ## Bring in upstream changes when wanted
 
