@@ -20,6 +20,11 @@ interface IRepositoryTabsProps {
   readonly onRefresh: () => Promise<void>
 }
 
+interface IDropTarget {
+  readonly index: number
+  readonly after: boolean
+}
+
 /** The open repositories, with independent close controls and changed-file counts. */
 export function RepositoryTabs({
   repositories,
@@ -33,7 +38,7 @@ export function RepositoryTabs({
 }: IRepositoryTabsProps) {
   const buttons = React.useRef(new Map<number, HTMLButtonElement>())
   const dragging = React.useRef<number>()
-  const [dropIndex, setDropIndex] = React.useState<number>()
+  const [dropTarget, setDropTarget] = React.useState<IDropTarget>()
   const hasRepositories = repositories.length > 0
   const hasInactiveRepositories = repositories.some(
     repository =>
@@ -64,15 +69,6 @@ export function RepositoryTabs({
     }
   }, [appIsFocused, hasInactiveRepositories, onRefresh])
 
-  React.useEffect(() => {
-    if (selectedRepositoryID !== undefined) {
-      buttons.current.get(selectedRepositoryID)?.scrollIntoView?.({
-        block: 'nearest',
-        inline: 'nearest',
-      })
-    }
-  }, [selectedRepositoryID])
-
   const onDragStart = React.useCallback(
     (id: number, event: React.DragEvent) => {
       dragging.current = id
@@ -84,12 +80,12 @@ export function RepositoryTabs({
 
   const endDrag = React.useCallback(() => {
     dragging.current = undefined
-    setDropIndex(undefined)
+    setDropTarget(undefined)
   }, [])
 
   const onDragLeave = React.useCallback((event: React.DragEvent) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setDropIndex(undefined)
+      setDropTarget(undefined)
     }
   }, [])
 
@@ -101,32 +97,49 @@ export function RepositoryTabs({
 
       event.preventDefault()
       event.dataTransfer.dropEffect = 'move'
-      const index = repositories.findIndex(repository => {
-        const tab = buttons.current.get(repository.id)?.parentElement
+      // Keep the marker on the pointer's row, including the space after its last tab.
+      let target: IDropTarget | undefined
+      for (let index = 0; index < repositories.length; index++) {
+        const tab = buttons.current.get(repositories[index].id)?.parentElement
         if (!tab) {
-          return false
+          continue
         }
-        const { left, width } = tab.getBoundingClientRect()
-        return event.clientX < left + width / 2
-      })
-      setDropIndex(index === -1 ? repositories.length : index)
+        const { top, bottom, left, right } = tab.getBoundingClientRect()
+        if (event.clientY < top) {
+          break
+        }
+        if (event.clientY >= bottom) {
+          continue
+        }
+        target = { index, after: event.clientX >= (left + right) / 2 }
+        if (event.clientX < right) {
+          break
+        }
+      }
+      if (
+        target?.index !== dropTarget?.index ||
+        target?.after !== dropTarget?.after
+      ) {
+        setDropTarget(target)
+      }
     },
-    [repositories]
+    [repositories, dropTarget]
   )
 
   const onDrop = React.useCallback(
     (event: React.DragEvent) => {
       const id = dragging.current
-      if (id === undefined || dropIndex === undefined) {
+      if (id === undefined || dropTarget === undefined) {
         return
       }
 
       event.preventDefault()
       const from = repositories.findIndex(r => r.id === id)
+      const dropIndex = dropTarget.index + (dropTarget.after ? 1 : 0)
       onMove?.(id, from < dropIndex ? dropIndex - 1 : dropIndex)
       endDrag()
     },
-    [dropIndex, endDrag, onMove, repositories]
+    [dropTarget, endDrag, onMove, repositories]
   )
 
   const closeTab = React.useCallback(
@@ -212,10 +225,8 @@ export function RepositoryTabs({
           repository={repository}
           index={index}
           selected={selectedRepositoryID === repository.id}
-          dropBefore={dropIndex === index}
-          dropAfter={
-            dropIndex === repositories.length && index === dropIndex - 1
-          }
+          dropBefore={dropTarget?.index === index && !dropTarget.after}
+          dropAfter={dropTarget?.index === index && dropTarget.after}
           onDragStart={
             onMove && repositories.length > 1 ? onDragStart : undefined
           }

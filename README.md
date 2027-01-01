@@ -52,9 +52,10 @@ choose **Add account**. Pick GitHub.com or GitHub Enterprise and sign in through
 your browser. Use the account picker to switch repository lists. Desktop remembers
 the selected account for that clone and subsequent HTTPS operations.
 
-Repository tabs open below the toolbar. Selecting a repository opens or focuses
-its tab, each tab shows its uncommitted-file count, and the x closes the tab
-without removing the repository or its files. Drag tabs to reorder them, or
+Repository tabs appear below the toolbar and wrap onto new rows as needed.
+Selecting a repository opens or focuses its tab. Each tab shows the number of
+files with uncommitted changes. The × closes the tab without removing the
+repository or its files. Drag tabs within or between rows to reorder them, or
 focus a tab and press Ctrl+Shift+Left or Ctrl+Shift+Right. Desktop restores
 open tabs, their order, and the active repository at startup. Closing all tabs
 leaves them closed on the next launch.

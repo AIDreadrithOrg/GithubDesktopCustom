@@ -71,6 +71,60 @@ describe('RepositoryTabs', () => {
     assert.deepEqual(closed, [])
   })
 
+  it('reorders tabs across rows and targets the space at the end of a row', () => {
+    const moves: number[][] = []
+    renderTabs({
+      repositories: [
+        first,
+        second,
+        new Repository('/repos/third', 3, null, false),
+        new Repository('/repos/fourth', 4, null, false),
+        new Repository('/repos/fifth', 5, null, false),
+      ],
+      onMove: (id, index) => moves.push([id, index]),
+    })
+    const list = screen.getByRole('tablist')
+    const tabs = screen.getAllByRole('tab')
+    const wrappers = tabs.map((tab, index) => {
+      const wrapper = tab.parentElement
+      assert.ok(wrapper)
+      wrapper.getBoundingClientRect = () =>
+        new window.DOMRect(
+          (index % 2) * 100,
+          Math.floor(index / 2) * 36,
+          100,
+          36
+        )
+      return wrapper
+    })
+
+    // jsdom has no DragEvent constructor.
+    const dataTransfer = { setData: () => {} }
+    const dragOver = (clientX: number, clientY: number) => {
+      const event = new window.MouseEvent('dragover', {
+        bubbles: true,
+        clientX,
+        clientY,
+      })
+      fireEvent(list, Object.assign(event, { dataTransfer }))
+    }
+
+    fireEvent.dragStart(tabs[0], { dataTransfer })
+    dragOver(10, 80)
+    assert.ok(wrappers[4].classList.contains('drop-before'))
+    fireEvent.drop(list, { dataTransfer })
+    assert.deepEqual(moves, [[1, 3]])
+
+    fireEvent.dragStart(tabs[4], { dataTransfer })
+    dragOver(220, 10)
+    assert.ok(wrappers[1].classList.contains('drop-after'))
+    fireEvent.drop(list, { dataTransfer })
+    assert.deepEqual(moves, [
+      [1, 3],
+      [5, 2],
+    ])
+  })
+
   it('closes an inactive tab without selecting it', () => {
     const { selected, closed } = renderTabs()
     fireEvent.click(screen.getByRole('button', { name: 'Close My project' }))
