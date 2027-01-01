@@ -39,16 +39,11 @@ and leave a blank line before you go into detail, similar to a git commit messag
 
 ## Visibility of AppStore Methods
 
-The [`Dispatcher`](https://github.com/desktop/desktop/blob/development/app/src/lib/dispatcher/dispatcher.ts)
-is the entry point for most interactions with the application which update state,
-and for most usages this work is then delegated to the [`AppStore`](https://github.com/desktop/desktop/blob/development/app/src/lib/stores/app-store.ts).
-Due to this coupling, we need to discourage callers directly manipulating
-specific methods in the `AppStore` unless there's a compelling reason.
+Most state changes go through the [`Dispatcher`](../../app/src/ui/dispatcher/dispatcher.ts),
+which delegates to the [`AppStore`](../../app/src/lib/stores/app-store.ts).
+Direct calls to `AppStore` methods bypass this path and need a compelling reason.
 
-We do this by making the methods look unappealing:
-
- - underscore prefix on method name
- - comment indicating that you should be looking elsewhere
+An underscore prefix and a comment identify methods intended for the dispatcher.
 
 ```ts
 /** This shouldn't be called directly. See `Dispatcher`. */

@@ -93,8 +93,8 @@ React Developer Tools and axe extensions are optional. To install them at app
 startup, set `DESKTOP_INSTALL_DEVTOOLS=1` before `npm start`. The built-in Electron
 developer tools remain available from the View menu.
 
-See [AGENTS.md](AGENTS.md) for coding guidance and [docs](docs/README.md) for local
-setup, debugging, and architecture references.
+[Project info](docs/project-info.md) covers fork-specific conventions and checks.
+The [development reference](docs/README.md) covers setup, debugging and app internals.
 
 ## License
 

@@ -1,14 +1,13 @@
 # Working with Packages
 
-Desktop uses the npm version bundled with the Node.js version in `.nvmrc`.
-Use npm 11.17.0 or newer for the package-specific install-script policy.
-Build dependencies live in the root `package.json`; application dependencies
-live in `app/package.json`. Each has its own `package-lock.json`.
+[Local setup](setup.md) requires npm 11.17.0 or newer for the package-specific
+install-script policy. Build dependencies live in the root `package.json`.
+App dependencies live in `app/package.json`. Each has its own `package-lock.json`.
 
 ### Install packages
 
-To ensure you have the right version of dependencies, run this command after
-cloning or switching branches.
+A fresh checkout or a branch switch that changes the locked dependencies
+requires a clean install.
 
 ```sh
 > npm ci
